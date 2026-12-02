@@ -2093,8 +2093,42 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
                       )}
                     </div>
 
+                    {/* Message metadata */}
+                    <div className={`flex flex-wrap items-center gap-1 mt-1 max-w-full ${isMe ? 'justify-end' : 'justify-start'}`}>
+                      {Object.entries(reactions).map(([emoji, users]) => (
+                        <button
+                          key={emoji}
+                          onClick={() => toggleReaction(msg.id, emoji, reactions)}
+                          className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] transition-all ${
+                            users.includes(user?.id ?? '')
+                              ? 'bg-sky-500/20 border border-sky-500/40'
+                              : 'bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-200 dark:hover:bg-white/10'
+                          }`}
+                        >
+                          <span>{emoji}</span>
+                          {users.length > 1 && <span className="text-slate-500 dark:text-slate-400">{users.length}</span>}
+                        </button>
+                      ))}
+                      <div className="flex items-center gap-1">
+                        <span className="text-[10px] text-slate-600">
+                          {formatTime(msg.created_at)}
+                        </span>
+                        {isMe && !msg.id.startsWith('temp-') && (
+                          msg.read_by && msg.read_by.length > 0 ? (
+                            <span className="flex items-center" title={`Read by ${msg.read_by.length} ${msg.read_by.length === 1 ? 'person' : 'people'}`}>
+                              <Eye size={12} className="text-sky-400" />
+                            </span>
+                          ) : (
+                            <span className="flex items-center" title="Sent">
+                              <Check size={12} className="text-slate-400" />
+                            </span>
+                          )
+                        )}
+                      </div>
+                    </div>
+
                     {/* Actions */}
-                    <div className={`flex items-center gap-0.5 w-fit mt-1 transition-opacity duration-150 ${isMe ? 'self-end flex-row-reverse' : 'self-start flex-row'} ${isHovered ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+                    <div className={`flex items-center gap-0.5 w-fit overflow-hidden transition-[max-height,opacity] duration-150 ${isMe ? 'self-end flex-row-reverse' : 'self-start flex-row'} ${isHovered ? 'max-h-8 opacity-100' : 'max-h-0 opacity-0 pointer-events-none'}`}>
                       <MsgAction onClick={() => { setReplyTo(msg); setReplyExcerpt(getReplyPreview(msg)); }} title="Reply">
                         <Reply size={13} />
                       </MsgAction>
@@ -2123,43 +2157,6 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
                         <MsgAction onClick={() => deleteMessage(msg.id)} title="Delete">
                           <Trash2 size={13} />
                         </MsgAction>
-                      )}
-                    </div>
-
-                    {/* Reactions */}
-                    {Object.keys(reactions).length > 0 && (
-                      <div className={`flex flex-wrap gap-1 mt-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
-                        {Object.entries(reactions).map(([emoji, users]) => (
-                          <button
-                            key={emoji}
-                            onClick={() => toggleReaction(msg.id, emoji, reactions)}
-                            className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] transition-all ${
-                              users.includes(user?.id ?? '')
-                                ? 'bg-sky-500/20 border border-sky-500/40'
-                                : 'bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-200 dark:bg-white/10'
-                            }`}
-                          >
-                            <span>{emoji}</span>
-                            {users.length > 1 && <span className="text-slate-500 dark:text-slate-400">{users.length}</span>}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className={`flex items-center gap-1 mt-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
-                      <span className={`text-[10px] text-slate-600 mt-0 ${isMe ? 'text-right' : 'text-left'}`}>
-                        {formatTime(msg.created_at)}
-                      </span>
-                      {isMe && !msg.id.startsWith('temp-') && (
-                        msg.read_by && msg.read_by.length > 0 ? (
-                          <span className="flex items-center" title={`Read by ${msg.read_by.length} ${msg.read_by.length === 1 ? 'person' : 'people'}`}>
-                            <Eye size={12} className="text-sky-400" />
-                          </span>
-                        ) : (
-                          <span className="flex items-center" title="Sent">
-                            <Check size={12} className="text-slate-400" />
-                          </span>
-                        )
                       )}
                     </div>
                     <style>{`@keyframes receiptDot { 0%, 60%, 100% { opacity: 0.3; } 30% { opacity: 1; } }`}</style>
