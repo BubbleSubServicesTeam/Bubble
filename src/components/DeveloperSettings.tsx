@@ -30,7 +30,7 @@ type NewSecret = { clientId: string; secret: string; rotated: boolean };
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const MCP_URL = new URL('/functions/v1/bubble-api/mcp', SUPABASE_URL).toString();
 const OAUTH_ISSUER = `${SUPABASE_URL}/functions/v1/oauth-provider`;
-const PREVIEW_URL = 'https://advanced-communicati-vwct.bolt.host/';
+const PREVIEW_URL = 'https://bubble.bolt.host/';
 
 const SERVICE_ADDRESSES = [
   ['Issuer URL', OAUTH_ISSUER, 'issuer'],

@@ -303,7 +303,7 @@ Deno.serve(async (req: Request) => {
 
     // GET /oauth/.well-known/openid-configuration — discovery document for OIDC clients
     if (path === "/openid-configuration" && req.method === "GET") {
-      const appOrigin = Deno.env.get("APP_ORIGIN") ?? "https://advanced-communicati-vwct.bolt.host";
+      const appOrigin = Deno.env.get("APP_ORIGIN") ?? "https://bubble.bolt.host";
 
       const issuer = `${Deno.env.get("SUPABASE_URL")}/functions/v1/oauth-provider`;
       return json({
