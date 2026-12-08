@@ -14,7 +14,7 @@ export const WALLPAPERS: WallpaperDef[] = [
     thumb: 'radial-gradient(circle at 20% 20%, rgba(56,189,248,0.3) 0%, transparent 50%), radial-gradient(circle at 80% 60%, rgba(99,102,241,0.2) 0%, transparent 50%), #f1f5f9',
   },
   {
-    id: 'sunset',
+    id: 'midnight',
     name: 'Sunset',
     css: 'linear-gradient(135deg, rgba(251,146,60,0.12) 0%, rgba(236,72,153,0.10) 50%, rgba(168,85,247,0.08) 100%)',
     thumb: 'linear-gradient(135deg, rgba(251,146,60,0.3) 0%, rgba(236,72,153,0.25) 50%, rgba(168,85,247,0.2) 100%), #f1f5f9',
