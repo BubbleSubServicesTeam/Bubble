@@ -27,11 +27,13 @@
 
 ## Decisions, constraints & rationale
 
-- Canonical app URL migrated to `https://bubble.bolt.host`. The only stale spots were the developer settings preview (sign-in link and default website for new connected apps) and the sign-in service fallback; both were updated and the sign-in service was redeployed.
-- Most links (sign-up/password-reset emails, invites, payment notifications, app-install link) build URLs dynamically from the current page address, so no further URL changes were needed — prefer this dynamic pattern for any new links.
+- Canonical app URL migrated to `https://bubble.bolt.host`; remaining stale references were fixed as discovered.
 - Reply selections retain the exact excerpt in the message model so sent replies and synchronization preserve what was selected.
 - Editing is enabled for the user’s own text, code, HTML, and embed messages through a larger multi-line editor.
-- Three-dot menu layering was fixed; its action label is “Copy invite link,” which currently copies the existing chat link. A server-validated auto-join link is not implemented and must not be represented as complete until authorization, abuse prevention, expiry/revocation, and membership behavior are defined.
+- Three-dot menu action label is “Copy invite link,” which currently copies the existing chat link. A server-validated auto-join link is not implemented and must not be represented as complete until authorization, abuse prevention, expiry/revocation, and membership behavior are defined.
+- Sign-in service issuer URL fixed: opening it in a browser now redirects to the real “Sign in with Bubble” page on `bubble.bolt.host`, preserving app details from the link (so client-ID links land on the actual approval flow); with no details it shows a short service description plus a link to open Bubble. Previously it was a blank screen because it pointed at a hidden machine endpoint.
+- The Client IDs “Copy sign-in link” button and displayed sign-in page address now use the real sign-in page URL, not the machine endpoint.
+- An earlier deployment of the sign-in service had not gone live (a duplicate code block broke it); the service was fixed and redeployed — verify deployments actually go live when sign-in changes are made.
 - Password/PIN lock recovery must clear correctly after the alternate credential succeeds and remain cleared after reload; still needs verification.
 - Email reset currently reports rate-limit exhaustion even when the user believes it is incorrect; reset-link delivery and rate-limit handling require investigation.
 - Draft synchronization across devices is required; local-only storage is insufficient.
@@ -41,7 +43,6 @@
 
 ## Open questions & assumptions
 
-- Whether any external services (OAuth redirects, email templates) have hardcoded references to the old `advanced-communicati-vwct.bolt.host` beyond the two fixed spots.
 - Email reset rate-limit source, cooldown/window, scope, provider response, and delivery recording are unknown.
 - Lock-state persistence and clearing behavior need tests (correct PIN/password entry, reload, restart, tab switching, failed attempts).
 - Draft sync backend and conflict behavior across phone/computer are not verified.
@@ -51,4 +52,5 @@
 - Translation provider, supported languages, and offline/error behavior are unspecified.
 - Random logout still needs investigation (session expiry, token renewal, multi-device auth).
 - Province/state and ZIP/postal data sources, validation, and per-field visibility rules are unspecified.
+- End-to-end verification of the OAuth/sign-in flow via the fixed issuer URL (consent, approval/deny, callback) still needs testing.
 - Long-chat performance profiling and map/fullscreen location sharing, alert tones, and repository/platform integration remain open.

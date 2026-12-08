@@ -47,14 +47,24 @@ Deno.serve(async (req: Request) => {
 
   const url = new URL(req.url);
 
-  // Browser visits to the bare issuer get a human-readable description instead of a dead error.
+  // Browser visits to the bare issuer land on the real Bubble sign-in experience:
+  // sign-in links carry client_id/redirect_uri, so forward them to the app's authorize page.
   if (req.method === "GET" && (url.pathname.endsWith("/oauth-provider") || url.pathname.endsWith("/oauth-provider/"))) {
+    const appOrigin = (Deno.env.get("APP_ORIGIN") ?? "https://bubble.bolt.host").replace(/\/$/, "");
+    const query = url.searchParams.toString();
+    if (query) {
+      return new Response(null, {
+        status: 302,
+        headers: { ...corsHeaders, Location: `${appOrigin}/oauth/authorize?${query}` },
+      });
+    }
     return new Response(
       `<html><body style="font-family:system-ui;max-width:38rem;margin:4rem auto;padding:0 1rem;color:#0f172a">` +
       `<h1>Bubble Sign-in Service</h1>` +
-      `<p>This is the machine endpoint for Bubble's OpenID Connect service. It is not a web page.</p>` +
-      `<p>Apps can discover the configuration at <code>/.well-known/openid-configuration` +
+      `<p>This is the machine endpoint for Bubble's OpenID Connect service.</p>` +
+      `<p>Apps can discover the configuration at <code>/.well-known/openid-configuration</code>` +
       ` (append it to this URL) and exchange sign-in codes at <code>/token</code>.</p>` +
+      `<p><a href="${appOrigin}" style="color:#0ea5e9">Open Bubble</a></p>` +
       `</body></html>`,
       { status: 200, headers: { ...corsHeaders, "Content-Type": "text/html; charset=utf-8" } },
     );
@@ -339,10 +349,6 @@ Deno.serve(async (req: Request) => {
     if (path === "/jwks" && req.method === "GET") return json({ keys: [] });
 
     return json({ error: "not_found" }, 404);
-  } catch {
-    return json({ error: "server_error" }, 500);
-  }
-});
   } catch {
     return json({ error: "server_error" }, 500);
   }
