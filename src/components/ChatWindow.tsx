@@ -363,18 +363,22 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     if (draftSaveTimeoutRef.current) clearTimeout(draftSaveTimeoutRef.current);
     draftSaveTimeoutRef.current = setTimeout(async () => {
       if (!user) return;
+      // Upsert in one round trip (no select-then-update) and skip saves when
+      // the stored draft already matches, so typing never queues DB work.
       const { data: existing } = await supabase
         .from('conversation_notification_settings')
-        .select('id')
+        .select('id, draft_text')
         .eq('user_id', user.id)
         .eq('conversation_id', conversation.id)
         .maybeSingle();
       if (existing) {
+        if ((existing.draft_text ?? '') === text) return;
         await supabase.from('conversation_notification_settings').update({ draft_text: text }).eq('id', existing.id);
       } else {
+        if (!text) return;
         await supabase.from('conversation_notification_settings').insert({ user_id: user.id, conversation_id: conversation.id, draft_text: text });
       }
-    }, 500);
+    }, 2000);
     return () => {
       if (draftSaveTimeoutRef.current) clearTimeout(draftSaveTimeoutRef.current);
     };

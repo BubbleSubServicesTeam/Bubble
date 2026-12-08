@@ -295,11 +295,13 @@ export default function KeyboardPassword({ label, value, onChange, placeholder, 
   }
 
   useEffect(() => {
-    if (active) {
-      window.addEventListener('keydown', handleKeyDown);
-      return () => window.removeEventListener('keydown', handleKeyDown);
-    }
-  });
+    if (!active) return;
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+    // Re-attach only when activation changes; the handler reads fresh state
+    // through refs, so re-binding every render is wasted work while typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
 
   useEffect(() => {
     if (!active) return;
