@@ -32,9 +32,11 @@ const MCP_URL = new URL('/functions/v1/bubble-api/mcp', SUPABASE_URL).toString()
 const OAUTH_ISSUER = `${SUPABASE_URL}/functions/v1/oauth-provider`;
 const PREVIEW_URL = 'https://bubble.bolt.host/';
 
+const APP_AUTHORIZE_URL = `${PREVIEW_URL}oauth/authorize`;
+
 const SERVICE_ADDRESSES = [
   ['Issuer URL', OAUTH_ISSUER, 'issuer'],
-  ['Authorize URL', `${OAUTH_ISSUER}/authorize`, 'authorize'],
+  ['Sign-in page', APP_AUTHORIZE_URL, 'authorize'],
   ['Token URL', `${OAUTH_ISSUER}/token`, 'token'],
   ['User info URL', `${OAUTH_ISSUER}/userinfo`, 'userinfo'],
 ] as const;
@@ -71,7 +73,7 @@ function buildCallbackUrl(website: string, path: string): string {
 
 function buildSignInLink(clientId: string, redirectUri: string): string {
   const scopes = 'openid profile email chats.read chats.write';
-  return `${PREVIEW_URL}oauth/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent(scopes)}`;
+  return `${APP_AUTHORIZE_URL}?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent(scopes)}`;
 }
 
 function useCopy(timeout = 1500): [string | null, (value: string, field: string) => void] {
@@ -241,7 +243,7 @@ function SetupGuide({ userId }: { userId: string }) {
             {([
               ['Client ID', 'bub_client_... (from the Client IDs tab)'],
               ['Client Secret', 'bub_secret_... (shown once when you create the client)'],
-              ['Authorization Endpoint', `${OAUTH_ISSUER}/authorize`],
+              ['Authorization Endpoint', APP_AUTHORIZE_URL],
               ['Token Endpoint', `${OAUTH_ISSUER}/token`],
               ['Scopes', 'email'],
               ['Token Auth Method', 'none (PKCE only, recommended)'],

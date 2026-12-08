@@ -46,6 +46,19 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 200, headers: corsHeaders });
 
   const url = new URL(req.url);
+
+  // Browser visits to the bare issuer get a human-readable description instead of a dead error.
+  if (req.method === "GET" && (url.pathname.endsWith("/oauth-provider") || url.pathname.endsWith("/oauth-provider/"))) {
+    return new Response(
+      `<html><body style="font-family:system-ui;max-width:38rem;margin:4rem auto;padding:0 1rem;color:#0f172a">` +
+      `<h1>Bubble Sign-in Service</h1>` +
+      `<p>This is the machine endpoint for Bubble's OpenID Connect service. It is not a web page.</p>` +
+      `<p>Apps can discover the configuration at <code>/.well-known/openid-configuration` +
+      ` (append it to this URL) and exchange sign-in codes at <code>/token</code>.</p>` +
+      `</body></html>`,
+      { status: 200, headers: { ...corsHeaders, "Content-Type": "text/html; charset=utf-8" } },
+    );
+  }
   const path = "/" + (url.pathname.split("/").filter(Boolean).pop() ?? "");
 
   const supabase = createClient(
@@ -326,6 +339,10 @@ Deno.serve(async (req: Request) => {
     if (path === "/jwks" && req.method === "GET") return json({ keys: [] });
 
     return json({ error: "not_found" }, 404);
+  } catch {
+    return json({ error: "server_error" }, 500);
+  }
+});
   } catch {
     return json({ error: "server_error" }, 500);
   }
