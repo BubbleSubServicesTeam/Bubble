@@ -188,7 +188,9 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
   const [showChatViewSettings, setShowChatViewSettings] = useState(false);
   const [openPosition, setOpenPosition] = useState<'last_read' | 'bottom'>('last_read');
   const [openPositionLoaded, setOpenPositionLoaded] = useState(false);
-  const [wallpaper, setWallpaper] = useState('none');
+  const [wallpaper, setWallpaper] = useState(() => {
+    try { return localStorage.getItem(`bubble-wallpaper-${conversation.id}`) ?? 'none'; } catch { return 'none'; }
+  });
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [importMetaMap, setImportMetaMap] = useState<Map<string, ImportMeta>>(new Map());
   const [importState, setImportState] = useState<ImportState | null>(null);
@@ -438,34 +440,34 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       });
   }, [user, conversation.id]);
 
-  // Load chat opening preference
+  // Load chat opening preference + wallpaper in one parallel pass so everything
+  // is ready together by the time messages render.
   useEffect(() => {
     initialPositionKeyRef.current = null;
     setOpenPositionLoaded(false);
     if (!user || !conversation.id) return;
-    supabase
-      .from('conversation_notification_settings')
-      .select('open_position')
-      .eq('user_id', user.id)
-      .eq('conversation_id', conversation.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        setOpenPosition(data?.open_position === 'bottom' ? 'bottom' : 'last_read');
-        setOpenPositionLoaded(true);
-      });
+    (async () => {
+      const [positionRes, wallpaperRes] = await Promise.all([
+        supabase
+          .from('conversation_notification_settings')
+          .select('open_position')
+          .eq('user_id', user.id)
+          .eq('conversation_id', conversation.id)
+          .maybeSingle(),
+        supabase
+          .from('chat_wallpapers')
+          .select('wallpaper')
+          .eq('user_id', user.id)
+          .eq('conversation_id', conversation.id)
+          .maybeSingle(),
+      ]);
+      setOpenPosition(positionRes.data?.open_position === 'bottom' ? 'bottom' : 'last_read');
+      setOpenPositionLoaded(true);
+      const nextWallpaper = wallpaperRes.data?.wallpaper ?? 'none';
+      setWallpaper(nextWallpaper);
+      try { localStorage.setItem(`bubble-wallpaper-${conversation.id}`, nextWallpaper); } catch { /* ignore */ }
+    })();
   }, [user?.id, conversation.id]);
-
-  // Load wallpaper
-  useEffect(() => {
-    if (!user || !conversation.id) return;
-    supabase
-      .from('chat_wallpapers')
-      .select('wallpaper')
-      .eq('user_id', user.id)
-      .eq('conversation_id', conversation.id)
-      .maybeSingle()
-      .then(({ data }) => { if (data) setWallpaper(data.wallpaper); else setWallpaper('none'); });
-  }, [user, conversation.id]);
 
   async function toggleSaveMessage(msg: Message) {
     if (!user) return;
@@ -1132,7 +1134,9 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     setUploadingFile(true);
     try {
       const isImage = file.type.startsWith('image/');
-      await sendSealedMedia(isImage ? 'image' : 'file', 'uploads', file, {
+      const isVideo = file.type.startsWith('video/');
+      const type = isImage ? 'image' : isVideo ? 'gif' : 'file';
+      await sendSealedMedia(type, 'uploads', file, {
         file_name: file.name,
         file_mime: file.type || 'application/octet-stream',
       }, {});

@@ -84,7 +84,9 @@ export const WALLPAPERS: WallpaperDef[] = [
 export function getWallpaperCss(id: string): string {
   if (id.startsWith('custom:')) {
     const url = id.slice(7);
-    return `url("${url}") center/cover no-repeat fixed`;
+    // No `fixed` attachment: transformed/scrolling containers render fixed
+    // backgrounds blurry and pixelated.
+    return `url("${url}") center/cover no-repeat`;
   }
   return WALLPAPERS.find(w => w.id === id)?.css ?? '';
 }
