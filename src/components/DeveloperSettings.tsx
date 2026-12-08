@@ -67,8 +67,14 @@ function isValidWebUrl(value: string): boolean {
 
 function buildCallbackUrl(website: string, path: string): string {
   const trimmedPath = path.trim();
+  const trimmedSite = website.trim().replace(/\/$/, '');
   if (isValidWebUrl(trimmedPath)) return trimmedPath;
-  return `${website.trim().replace(/\/$/, '')}/${trimmedPath.replace(/^\//, '')}`;
+  if (!trimmedPath || trimmedPath === '/') return trimmedSite;
+  // If the site address already ends with the same path (or is a full callback
+  // like .../auth/v1/callback), never append it a second time.
+  const suffix = '/' + trimmedPath.replace(/^\//, '').toLowerCase();
+  if (trimmedSite.toLowerCase().endsWith(suffix) || /callback\/?$/i.test(new URL(trimmedSite).pathname)) return trimmedSite;
+  return `${trimmedSite}/${trimmedPath.replace(/^\//, '')}`;
 }
 
 function buildSignInLink(clientId: string, redirectUri: string): string {
@@ -695,7 +701,7 @@ function ClientIdsSection({ userId }: { userId: string }) {
         <p className="text-[13px] font-semibold text-slate-900 dark:text-white">Register an app</p>
         <p className="text-[12px] text-slate-500 dark:text-slate-400">Name your app. Bubble creates the Client ID, secret, callback, and sign-in link automatically.</p>
         <input value={name} onChange={event => setName(event.target.value)} placeholder="App name (for example, GitHub project)" maxLength={60} className="w-full bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] rounded-xl px-4 py-2.5 text-slate-900 dark:text-white text-[14px] focus:outline-none focus:ring-2 focus:ring-sky-500/20" />
-        <label className="space-y-1 block"><span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Main website <span className="font-normal text-slate-400">(optional)</span></span><input value={websiteUrl} onChange={event => setWebsiteUrl(event.target.value)} placeholder={PREVIEW_URL} maxLength={200} className="w-full bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] rounded-xl px-4 py-2.5 text-slate-900 dark:text-white text-[14px] focus:outline-none focus:ring-2 focus:ring-sky-500/20" /></label>
+        <label className="space-y-1 block"><span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Main website <span className="font-normal text-slate-400">(optional)</span></span><input value={websiteUrl} onChange={event => setWebsiteUrl(event.target.value)} placeholder={PREVIEW_URL} maxLength={200} className="w-full bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] rounded-xl px-4 py-2.5 text-slate-900 dark:text-white text-[14px] focus:outline-none focus:ring-2 focus:ring-sky-500/20" /><span className="block text-[11px] text-slate-500">If your app shows a full callback address (for example <span className="font-mono">https://yourproject.supabase.co/auth/v1/callback</span>), paste that exact address below as a callback sublink instead of the main website.</span></label>
         <div className="space-y-2">
           <div className="flex items-center justify-between"><span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Callback sublinks <span className="font-normal text-slate-400">(optional)</span></span><button type="button" onClick={() => setCallbackPaths(paths => [...paths, ''])} className="text-[12px] text-sky-500 hover:text-sky-400 flex items-center gap-1"><Plus size={13} /> Add sublink</button></div>
           {callbackPaths.map((path, index) => (
