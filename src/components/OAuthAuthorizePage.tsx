@@ -17,6 +17,8 @@ function readRequest() {
     clientId: params.get('client_id') ?? '',
     redirectUri: params.get('redirect_uri') ?? '',
     state: params.get('state'),
+    codeChallenge: params.get('code_challenge') ?? '',
+    codeChallengeMethod: params.get('code_challenge_method') ?? '',
     scopes: scopes.length ? scopes : ['openid', 'profile', 'email'],
   };
 }
@@ -90,7 +92,14 @@ export default function OAuthAuthorizePage() {
       const res = await fetch(`${FUNCTION_URL}/authorize`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ client_id: request.clientId, redirect_uri: request.redirectUri, scopes: selectedScopes }),
+        body: JSON.stringify({
+          client_id: request.clientId,
+          redirect_uri: request.redirectUri,
+          scopes: selectedScopes,
+          ...(request.codeChallenge && request.codeChallengeMethod === 'S256'
+            ? { code_challenge: request.codeChallenge, code_challenge_method: 'S256' }
+            : {}),
+        }),
       });
       const body: unknown = await res.json().catch(() => null);
       const code = (body as { code?: unknown } | null)?.code;

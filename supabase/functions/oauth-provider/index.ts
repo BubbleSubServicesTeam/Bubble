@@ -42,6 +42,12 @@ function readBasicCredentials(req: Request): { clientId: string; clientSecret: s
   }
 }
 
+function hexToBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return bytes;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 200, headers: corsHeaders });
 
@@ -114,8 +120,11 @@ Deno.serve(async (req: Request) => {
       const clientId: string = body.client_id;
       const redirectUri: string = body.redirect_uri;
       const requestedScopes: string[] = Array.isArray(body.scopes) ? body.scopes : ALLOWED_SCOPES;
+      const codeChallenge = typeof body.code_challenge === "string" ? body.code_challenge : "";
+      const codeChallengeMethod = body.code_challenge_method === "S256" ? "S256" : "";
 
       if (!clientId || !redirectUri) return json({ error: "invalid_request" }, 400);
+      if (codeChallenge && !codeChallengeMethod) return json({ error: "invalid_request" }, 400);
 
       const { data: client } = await supabase
         .from("oauth_clients")
@@ -137,6 +146,8 @@ Deno.serve(async (req: Request) => {
         code_hash: codeHash,
         redirect_uri: redirectUri,
         scopes,
+        code_challenge: codeChallenge || null,
+        code_challenge_method: codeChallengeMethod || null,
       });
 
       if (insertErr) return json({ error: "server_error" }, 500);
@@ -152,9 +163,10 @@ Deno.serve(async (req: Request) => {
       const clientId = basicCredentials?.clientId ?? (typeof body.client_id === "string" ? body.client_id : "");
       const clientSecret = basicCredentials?.clientSecret ?? (typeof body.client_secret === "string" ? body.client_secret : "");
       const redirectUri = typeof body.redirect_uri === "string" ? body.redirect_uri : "";
+      const codeVerifier = typeof body.code_verifier === "string" ? body.code_verifier : "";
       const grantType = typeof body.grant_type === "string" ? body.grant_type : "authorization_code";
 
-      if (grantType !== "authorization_code" || !code || !clientId || !clientSecret || !redirectUri)
+      if (grantType !== "authorization_code" || !code || !clientId || !redirectUri)
         return json({ error: "invalid_request" }, 400);
 
       const { data: client } = await supabase
@@ -166,14 +178,17 @@ Deno.serve(async (req: Request) => {
 
       if (!client) return json({ error: "invalid_client" }, 404);
 
-      const secretHash = await sha256Hex(clientSecret);
-      if (secretHash !== client.client_secret_hash) return json({ error: "invalid_client_secret" }, 401);
+      // PKCE clients (no secret) are allowed; secret clients must present a valid secret.
+      if (clientSecret) {
+        const secretHash = await sha256Hex(clientSecret);
+        if (secretHash !== client.client_secret_hash) return json({ error: "invalid_client_secret" }, 401);
+      }
       if (!client.redirect_uris.includes(redirectUri)) return json({ error: "invalid_redirect_uri" }, 400);
 
       const codeHash = await sha256Hex(code);
       const { data: authCode, error: codeErr } = await supabase
         .from("oauth_authorization_codes")
-        .select("id, user_id, scopes, expires_at, used_at, redirect_uri")
+        .select("id, user_id, scopes, expires_at, used_at, redirect_uri, code_challenge, code_challenge_method")
         .eq("code_hash", codeHash)
         .eq("client_id", clientId)
         .maybeSingle();
@@ -182,6 +197,18 @@ Deno.serve(async (req: Request) => {
       if (authCode.used_at) return json({ error: "code_already_used" }, 400);
       if (new Date(authCode.expires_at) < new Date()) return json({ error: "code_expired" }, 400);
       if (authCode.redirect_uri !== redirectUri) return json({ error: "redirect_uri_mismatch" }, 400);
+
+      // PKCE check: if the sign-in started with a challenge, the token exchange
+      // must present the matching verifier. Secret-based sign-ins skip this.
+      if (authCode.code_challenge) {
+        if (!codeVerifier) return json({ error: "code_verifier_required" }, 400);
+        const expectedChallenge = await sha256Hex(codeVerifier);
+        const expectedBase64 = btoa(String.fromCharCode(...hexToBytes(expectedChallenge)))
+          .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        if (expectedBase64 !== authCode.code_challenge) return json({ error: "invalid_grant" }, 400);
+      } else if (!clientSecret) {
+        return json({ error: "invalid_client_secret" }, 401);
+      }
 
       await supabase.from("oauth_authorization_codes").update({ used_at: new Date().toISOString() }).eq("id", authCode.id);
 
@@ -326,21 +353,22 @@ Deno.serve(async (req: Request) => {
 
     // GET /oauth/.well-known/openid-configuration — discovery document for OIDC clients
     if (path === "/openid-configuration" && req.method === "GET") {
-      const appOrigin = Deno.env.get("APP_ORIGIN") ?? "https://bubble.bolt.host";
+      const appOrigin = (Deno.env.get("APP_ORIGIN") ?? "https://bubble.bolt.host").replace(/\/$/, "");
 
       const issuer = `${Deno.env.get("SUPABASE_URL")}/functions/v1/oauth-provider`;
       return json({
         issuer,
-        authorization_endpoint: `${appOrigin.replace(/\/$/, "")}/oauth/authorize`,
+        authorization_endpoint: `${appOrigin}/oauth/authorize`,
         token_endpoint: `${issuer}/token`,
         userinfo_endpoint: `${issuer}/userinfo`,
         jwks_uri: `${issuer}/jwks`,
         response_types_supported: ["code"],
         grant_types_supported: ["authorization_code"],
+        code_challenge_methods_supported: ["S256"],
         subject_types_supported: ["public"],
         id_token_signing_alg_values_supported: ["RS256"],
         scopes_supported: ALLOWED_SCOPES,
-        token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic"],
+        token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic", "none"],
         claims_supported: ["sub", "name", "given_name", "family_name", "picture", "email"],
       });
     }

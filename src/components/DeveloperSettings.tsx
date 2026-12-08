@@ -35,10 +35,10 @@ const PREVIEW_URL = 'https://bubble.bolt.host/';
 const APP_AUTHORIZE_URL = `${PREVIEW_URL}oauth/authorize`;
 
 const SERVICE_ADDRESSES = [
-  ['Issuer URL', OAUTH_ISSUER, 'issuer'],
-  ['Sign-in page', APP_AUTHORIZE_URL, 'authorize'],
-  ['Token URL', `${OAUTH_ISSUER}/token`, 'token'],
-  ['User info URL', `${OAUTH_ISSUER}/userinfo`, 'userinfo'],
+  ['Issuer URL (the one your app asks for)', OAUTH_ISSUER, 'issuer'],
+  ['Sign-in / Authorize page (opens the Bubble approval screen)', APP_AUTHORIZE_URL, 'authorize'],
+  ['Token URL (where your app exchanges the code)', `${OAUTH_ISSUER}/token`, 'token'],
+  ['User info URL (who the signed-in user is)', `${OAUTH_ISSUER}/userinfo`, 'userinfo'],
 ] as const;
 
 type SubTab = 'guide' | 'apikeys' | 'clientids';
@@ -242,11 +242,11 @@ function SetupGuide({ userId }: { userId: string }) {
           <div className="space-y-2 rounded-xl bg-slate-100 dark:bg-white/[0.04] px-3 py-3">
             {([
               ['Client ID', 'bub_client_... (from the Client IDs tab)'],
-              ['Client Secret', 'bub_secret_... (shown once when you create the client)'],
+              ['Client Secret', 'bub_secret_... (shown once — or leave empty for PKCE)'],
               ['Authorization Endpoint', APP_AUTHORIZE_URL],
               ['Token Endpoint', `${OAUTH_ISSUER}/token`],
               ['Scopes', 'email'],
-              ['Token Auth Method', 'none (PKCE only, recommended)'],
+              ['Token Auth Method', 'client_secret_post, client_secret_basic, or none (PKCE) — all supported'],
             ] as const).map(([label, value]) => (
               <div key={label} className="flex items-start gap-2">
                 <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex-shrink-0 w-40">{label}</span>
@@ -261,6 +261,9 @@ function SetupGuide({ userId }: { userId: string }) {
               </div>
             ))}
           </div>
+          <p className="text-slate-500 dark:text-slate-400 text-[12px] leading-relaxed">
+            One Bubble account can register any number of Client IDs — one per app (Lovable, Grok, your own projects). Each app gets its own Client ID, secret, and sign-in links, but they all share the same Issuer URL above. You never need a second issuer link for a second app.
+          </p>
         </div>
       ),
     },

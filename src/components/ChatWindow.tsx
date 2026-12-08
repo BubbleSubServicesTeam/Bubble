@@ -1301,6 +1301,32 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     } catch {}
   }
 
+  async function downloadMedia(url: string, id: string) {
+    try {
+      let href = url;
+      let revoke: string | null = null;
+      try {
+        const res = await fetch(url, { mode: 'cors' });
+        if (!res.ok) throw new Error('fetch failed');
+        const blob = await res.blob();
+        href = URL.createObjectURL(blob);
+        revoke = href;
+      } catch {
+        // Cross-origin fetch blocked — fall back to opening the direct URL.
+      }
+      const a = document.createElement('a');
+      a.href = href;
+      const path = new URL(url, window.location.origin).pathname;
+      a.download = path.split('/').pop() || 'bubble-media';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      if (revoke) setTimeout(() => URL.revokeObjectURL(revoke!), 10000);
+      setCopiedId(`dl-${id}`);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {}
+  }
+
   async function toggleReaction(msgId: string, emoji: string, _currentReactions?: Record<string, string[]>) {
     if (!user) return;
     const prevReactions = messages.find(m => m.id === msgId)?.reactions ?? {};
@@ -2152,6 +2178,11 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
                       <MsgAction onClick={() => toggleSaveMessage(msg)} title={savedMsgIds.has(msg.id) ? 'Unsave' : 'Save'}>
                         {savedMsgIds.has(msg.id) ? <BookmarkCheck size={13} className="text-sky-400" /> : <Bookmark size={13} />}
                       </MsgAction>
+                      {(msg.message_type === 'image' || msg.message_type === 'gif') && (msg.media_url || msg.gif_url) && (
+                        <MsgAction onClick={() => downloadMedia(msg.media_url || msg.gif_url || '', msg.id)} title="Download">
+                          {copiedId === `dl-${msg.id}` ? <Check size={13} className="text-green-400" /> : <Download size={13} />}
+                        </MsgAction>
+                      )}
                       {isMe && ['text', 'code', 'iframe'].includes(msg.message_type) && (
                         <MsgAction onClick={() => { setEditingId(msg.id); setEditText(msg.content ?? ''); }} title="Edit message">
                           <Edit2 size={13} />
