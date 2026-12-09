@@ -732,6 +732,11 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
   const [loadingMessages, setLoadingMessages] = useState(() => {
     try { return !localStorage.getItem(`bubble-msgs-${conversation.id}`); } catch { return true; }
   });
+  // Older messages load page-by-page when scrolling up (like WhatsApp) so a
+  // long chat never holds its entire history in memory at once.
+  const PAGE_SIZE = 50;
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [noMoreOlder, setNoMoreOlder] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -758,14 +763,15 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       }
     } catch { /* ignore */ }
 
-    // Fetch messages and read receipts in parallel
+    // Newest page only — older history loads on demand when scrolling up.
     const [msgResult, membersResult] = await Promise.all([
       supabase
         .from('messages')
         .select(`*, sender:profiles!messages_profile_sender_id_fkey(${SENDER_PROFILE_COLUMNS})`)
         .eq('conversation_id', conversation.id)
         .is('deleted_at', null)
-        .order('created_at', { ascending: true }),
+        .order('created_at', { ascending: false })
+        .limit(PAGE_SIZE),
       supabase
         .from('conversation_members')
         .select('user_id, last_read_at')
@@ -780,7 +786,8 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     }
     setMessageLoadError(false);
     if (msgResult.data) {
-      const msgs = msgResult.data as Message[];
+      const msgs = (msgResult.data as Message[]).reverse();
+      if (msgs.length < PAGE_SIZE) setNoMoreOlder(true);
       if (membersResult.data) {
         for (const msg of msgs) {
           const msgTime = new Date(msg.created_at).getTime();
@@ -797,10 +804,47 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
         });
         return unchanged ? previous : msgs;
       });
-      try { localStorage.setItem(cacheKey, JSON.stringify(msgs)); } catch { /* ignore */ }
+      try {
+        if (msgs.length >= PAGE_SIZE) {
+          // Cache only the newest page so localStorage stays small.
+          localStorage.setItem(cacheKey, JSON.stringify(msgs.slice(-PAGE_SIZE)));
+        } else {
+          localStorage.setItem(cacheKey, JSON.stringify(msgs));
+        }
+      } catch { /* ignore */ }
     }
     setLoadingMessages(false);
     setTimeout(() => inputRef.current?.focus(), 200);
+  }
+
+  async function loadOlderMessages() {
+    if (loadingOlder || noMoreOlder || loadingMessages || messages.length === 0) return;
+    const oldest = messages[0];
+    if (oldest.id.startsWith('temp-')) return;
+    setLoadingOlder(true);
+    const { data, error } = await supabase
+      .from('messages')
+      .select(`*, sender:profiles!messages_profile_sender_id_fkey(${SENDER_PROFILE_COLUMNS})`)
+      .eq('conversation_id', conversation.id)
+      .is('deleted_at', null)
+      .lt('created_at', oldest.created_at)
+      .order('created_at', { ascending: false })
+      .limit(PAGE_SIZE);
+    if (!error && data) {
+      const older = (data as Message[]).reverse();
+      if (older.length < PAGE_SIZE) setNoMoreOlder(true);
+      if (older.length > 0) {
+        const el = scrollRef.current;
+        const prevHeight = el?.scrollHeight ?? 0;
+        const prevTop = el?.scrollTop ?? 0;
+        setMessages(prev => [...older, ...prev]);
+        // Keep the viewport anchored on the same messages after prepending.
+        requestAnimationFrame(() => {
+          if (el && prevHeight) el.scrollTop = el.scrollHeight - prevHeight + prevTop;
+        });
+      }
+    }
+    setLoadingOlder(false);
   }
 
   useEffect(() => {
@@ -855,6 +899,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     const el = scrollRef.current;
     if (!el) return;
     setShowScrollBtn(el.scrollHeight - el.scrollTop - el.clientHeight > 200);
+    if (el.scrollTop < 300) void loadOlderMessages();
   }
 
   async function sendMessage(type: Message['message_type'] = 'text', extra: Partial<Message> = {}, display: Partial<Message> = {}) {
@@ -2207,6 +2252,12 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
             })}
           </div>
         ))}
+
+        {loadingOlder && (
+          <div className="flex items-center justify-center py-3">
+            <span className="text-[12px] text-slate-400 flex items-center gap-2"><BubbleLoader size={14} /> Loading previous messages…</span>
+          </div>
+        )}
 
         {messages.length === 0 && !loadingMessages && messageLoadError && (
           <div className="flex flex-col items-center justify-center h-full gap-3 py-16">
