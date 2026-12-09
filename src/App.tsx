@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { AuthProvider, useAuth } from './lib/auth';
 import { CallProvider } from './lib/calls';
 import { ThemeProvider, useTheme, getLogoUrl } from './lib/theme';
@@ -17,6 +17,7 @@ import ProfileLoadError from './components/ProfileLoadError';
 import ActiveTabGuard from './components/ActiveTabGuard';
 import { useMaintenanceStatus } from './lib/maintenance';
 import { ROUTES, UNLOCK_RETURN_KEY, currentPath } from './lib/routes';
+import { comboFromEvent, comboMatches, getStoredHotkey } from './lib/hotkeys';
 
 function isRunningAsPWA(): boolean {
   return (
@@ -40,7 +41,7 @@ function initialAuthScreen(path: string): 'signin' | 'signup' | 'forgot' {
 }
 
 function AppInner() {
-  const { user, loading, profile, pinLocked, unlockWithPin, unlockWithPassword, confirmUnlock, lockApp, profileLoadFailed, retryProfileLoad } = useAuth();
+  const { user, loading, profile, pinLocked, unlockWithPin, unlockWithPassword, confirmUnlock, lockApp, signOut, profileLoadFailed, retryProfileLoad } = useAuth();
   const { t } = useAppLang();
   const maintenance = useMaintenanceStatus();
   const [adminSignIn, setAdminSignIn] = useState(false);
@@ -54,19 +55,30 @@ function AppInner() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Shift+Space manually locks the app if the user has a PIN set
+  // Configurable emergency shortcuts set in Security settings: one locks the
+  // app to the PIN screen, one logs out immediately. The two can't be the same.
+  const hotkeyUserId = user?.id ?? null;
+  const hotkeyProfileRef = useRef(profile);
+  useEffect(() => { hotkeyProfileRef.current = profile; }, [profile]);
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.shiftKey && e.code === 'Space') {
-        e.preventDefault();
-        if (user && profile?.pin_hash && profile?.pin_voluntary && !pinLocked) {
+      if (!hotkeyUserId) return;
+      const combo = comboFromEvent(e);
+      if (!combo) return;
+      if (comboMatches(e, getStoredHotkey(hotkeyUserId, 'lock'))) {
+        const p = hotkeyProfileRef.current;
+        if (p && ((p.pin_hash && p.pin_voluntary) || p.fingerprint_enabled)) {
+          e.preventDefault();
           lockApp();
         }
+      } else if (comboMatches(e, getStoredHotkey(hotkeyUserId, 'logout'))) {
+        e.preventDefault();
+        void signOut();
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [user, profile, pinLocked, lockApp]);
+  }, [hotkeyUserId, lockApp, signOut]);
 
   useEffect(() => {
     if (user && (path === ROUTES.login || path === ROUTES.signup || path === ROUTES.forgotPassword)) {

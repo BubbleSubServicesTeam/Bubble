@@ -737,6 +737,12 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
   const PAGE_SIZE = 50;
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [noMoreOlder, setNoMoreOlder] = useState(false);
+  // Refs mirror the paging state so rapid scroll events can't fire overlapping
+  // fetches before a re-render refreshes the closure.
+  const loadingOlderRef = useRef(false);
+  const noMoreOlderRef = useRef(false);
+  const messagesRef = useRef<Message[]>([]);
+  useEffect(() => { messagesRef.current = messages; }, [messages]);
 
   useEffect(() => {
     let cancelled = false;
@@ -787,7 +793,10 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     setMessageLoadError(false);
     if (msgResult.data) {
       const msgs = (msgResult.data as Message[]).reverse();
-      if (msgs.length < PAGE_SIZE) setNoMoreOlder(true);
+      if (msgs.length < PAGE_SIZE) {
+        noMoreOlderRef.current = true;
+        setNoMoreOlder(true);
+      }
       if (membersResult.data) {
         for (const msg of msgs) {
           const msgTime = new Date(msg.created_at).getTime();
@@ -818,33 +827,55 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
   }
 
   async function loadOlderMessages() {
-    if (loadingOlder || noMoreOlder || loadingMessages || messages.length === 0) return;
-    const oldest = messages[0];
+    if (loadingOlderRef.current || noMoreOlderRef.current || loadingMessages) return;
+    const current = messagesRef.current;
+    if (current.length === 0) return;
+    const oldest = current[0];
     if (oldest.id.startsWith('temp-')) return;
+    loadingOlderRef.current = true;
     setLoadingOlder(true);
-    const { data, error } = await supabase
-      .from('messages')
-      .select(`*, sender:profiles!messages_profile_sender_id_fkey(${SENDER_PROFILE_COLUMNS})`)
-      .eq('conversation_id', conversation.id)
-      .is('deleted_at', null)
-      .lt('created_at', oldest.created_at)
-      .order('created_at', { ascending: false })
-      .limit(PAGE_SIZE);
-    if (!error && data) {
-      const older = (data as Message[]).reverse();
-      if (older.length < PAGE_SIZE) setNoMoreOlder(true);
-      if (older.length > 0) {
-        const el = scrollRef.current;
-        const prevHeight = el?.scrollHeight ?? 0;
-        const prevTop = el?.scrollTop ?? 0;
-        setMessages(prev => [...older, ...prev]);
-        // Keep the viewport anchored on the same messages after prepending.
-        requestAnimationFrame(() => {
-          if (el && prevHeight) el.scrollTop = el.scrollHeight - prevHeight + prevTop;
-        });
+    try {
+      const { data, error } = await supabase
+        .from('messages')
+        .select(`*, sender:profiles!messages_profile_sender_id_fkey(${SENDER_PROFILE_COLUMNS})`)
+        .eq('conversation_id', conversation.id)
+        .is('deleted_at', null)
+        .lt('created_at', oldest.created_at)
+        .order('created_at', { ascending: false })
+        .limit(PAGE_SIZE);
+      if (!error && data) {
+        const older = (data as Message[]).reverse();
+        if (older.length < PAGE_SIZE) {
+          noMoreOlderRef.current = true;
+          setNoMoreOlder(true);
+        }
+        if (older.length > 0) {
+          const el = scrollRef.current;
+          const prevHeight = el?.scrollHeight ?? 0;
+          const prevTop = el?.scrollTop ?? 0;
+          // Dedupe against what's already rendered so overlapping loads can
+          // never show the same message twice.
+          setMessages(prev => {
+            const known = new Set(prev.map(m => m.id));
+            const fresh = older.filter(m => !known.has(m.id));
+            return fresh.length > 0 ? [...fresh, ...prev] : prev;
+          });
+          // Keep the viewport anchored on the same messages after prepending.
+          requestAnimationFrame(() => {
+            if (el && prevHeight) el.scrollTop = el.scrollHeight - prevHeight + prevTop;
+          });
+        }
+      }
+    } finally {
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
+      // If the user is still parked near the top after this page, keep going
+      // (WhatsApp-style) instead of waiting for another scroll gesture.
+      const el = scrollRef.current;
+      if (el && el.scrollTop < 300 && !noMoreOlderRef.current) {
+        requestAnimationFrame(() => { void loadOlderMessages(); });
       }
     }
-    setLoadingOlder(false);
   }
 
   useEffect(() => {
@@ -1188,7 +1219,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       await sendSealedMedia(type, 'uploads', file, {
         file_name: file.name,
         file_mime: file.type || 'application/octet-stream',
-      }, {});
+      }, isVideo ? { content: file.name } : {});
     } catch (err: any) {
       alert(err.message ?? 'Upload failed');
     } finally {
@@ -1603,8 +1634,15 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
 
   const replyMsg = replyTo ? messages.find(m => m.id === replyTo.id) ?? replyTo : null;
 
+  // Videos uploaded from the attach button are sent as 'gif' type with a video
+  // mime — those should play inline with controls, unlike looping GIFs.
+  function isUploadedVideoMessage(msg: Message) {
+    if (msg.file_mime?.startsWith('video/')) return true;
+    return /\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(msg.file_name ?? '');
+  }
+
   function getReplyPreview(msg: Message) {
-    if (msg.message_type === 'gif') return 'GIF';
+    if (msg.message_type === 'gif') return isUploadedVideoMessage(msg) ? 'Video' : 'GIF';
     if (msg.message_type === 'image') return 'Photo';
     if (msg.message_type === 'voicemail') return 'Voice message';
     if (msg.message_type === 'poll') return 'Poll';
@@ -2001,7 +2039,19 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
                       )}
 
                       {msg.message_type === 'gif' && (msg.media_url || msg.gif_url) && (
-                        <GifMedia src={msg.media_url || msg.gif_url || ''} alt="GIF" mime={msg.file_mime} className="w-full max-h-[460px] object-contain rounded-2xl" />
+                        isUploadedVideoMessage(msg) ? (
+                          <div className="w-full">
+                            <video
+                              src={msg.media_url || msg.gif_url || ''}
+                              controls
+                              playsInline
+                              preload="metadata"
+                              className="w-full max-h-[460px] rounded-2xl bg-black"
+                            />
+                          </div>
+                        ) : (
+                          <GifMedia src={msg.media_url || msg.gif_url || ''} alt="GIF" mime={msg.file_mime} className="w-full max-h-[460px] object-contain rounded-2xl" />
+                        )
                       )}
 
                       {msg.message_type === 'image' && msg.media_url && (
