@@ -589,9 +589,16 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
         filter: `conversation_id=eq.${conversation.id}`,
       }, load)
       .subscribe();
+    // Load the current state right away — without this, someone already
+    // typing when you open the chat stays invisible until the next event.
+    void load();
+    // The ticker keeps stale entries from lingering; this poll keeps the list
+    // correct even when realtime events are missed.
+    const refresh = setInterval(() => { void load(); }, 3000);
     const ticker = setInterval(publish, 1000);
     return () => {
       clearInterval(ticker);
+      clearInterval(refresh);
       supabase.removeChannel(typingChannel);
     };
   }, [conversation.id, user?.id]);
@@ -614,6 +621,55 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       .eq('user_id', user.id);
   }
 
+  // Merge a freshly fetched message into the list, deduping optimistic sends.
+  // Returns true only when a genuinely new message was added.
+  function mergeIncomingMessage(data: Message): boolean {
+    const prev = messagesRef.current;
+    if (prev.some(m => m.id === data.id)) return false;
+    // Also dedup optimistic messages: same sender + same content within 5 seconds
+    const dupIndex = prev.findIndex(m =>
+      m.id.startsWith('temp-') &&
+      m.sender_id === data.sender_id &&
+      m.message_type === data.message_type &&
+      m.content === data.content &&
+      Math.abs(new Date(m.created_at).getTime() - new Date(data.created_at).getTime()) < 5000
+    );
+    if (dupIndex >= 0) {
+      const next = [...prev];
+      next[dupIndex] = { ...prev[dupIndex], ...data, id: data.id } as Message;
+      setMessages(next);
+      return true;
+    }
+    setMessages([...prev, data]);
+    return true;
+  }
+
+  // Safety net when the realtime websocket is dead (sleep/wake, network
+  // switch, flaky mobile): fetch anything newer than the newest known message.
+  async function pollNewMessages() {
+    if (loadingMessages || document.visibilityState !== 'visible') return;
+    const current = messagesRef.current;
+    const latest = [...current].reverse().find(m => !m.id.startsWith('temp-'));
+    if (!latest) return;
+    const { data } = await supabase
+      .from('messages')
+      .select(`*, sender:profiles!messages_profile_sender_id_fkey(${SENDER_PROFILE_COLUMNS})`)
+      .eq('conversation_id', conversation.id)
+      .gt('created_at', latest.created_at)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: true })
+      .limit(20);
+    if (!data || data.length === 0) return;
+    let added = false;
+    for (const row of data as Message[]) {
+      if (mergeIncomingMessage(row)) added = true;
+    }
+    if (added) {
+      requestAnimationFrame(() => scrollToBottom('auto'));
+      if (document.visibilityState === 'visible') markAsRead();
+    }
+  }
+
   useEffect(() => {
     loadMessages();
     const channel = supabase
@@ -629,32 +685,12 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
           .maybeSingle();
         if (row) {
           const data = row as Message;
-          setMessages(prev => {
-            if (prev.some(m => m.id === data.id)) return prev;
-            // Also dedup optimistic messages: same sender + same content within 5 seconds
-            const isOptimisticDup = prev.some(m =>
-              m.id.startsWith('temp-') &&
-              m.sender_id === data.sender_id &&
-              m.message_type === data.message_type &&
-              m.content === data.content &&
-              Math.abs(new Date(m.created_at).getTime() - new Date(data.created_at).getTime()) < 5000
-            );
-            if (isOptimisticDup) {
-              return prev.map(m =>
-                m.id.startsWith('temp-') &&
-                m.sender_id === data.sender_id &&
-                m.message_type === data.message_type &&
-                m.content === data.content &&
-                Math.abs(new Date(m.created_at).getTime() - new Date(data.created_at).getTime()) < 5000
-                  ? { ...m, ...data, id: data.id } as Message
-                  : m
-              );
-            }
-            return [...prev, data as Message];
-          });
-          requestAnimationFrame(() => scrollToBottom('auto'));
-          // Mark as read when a new message arrives AND the chat is visible
-          if (document.visibilityState === 'visible') markAsRead();
+          const added = mergeIncomingMessage(data);
+          if (added) {
+            requestAnimationFrame(() => scrollToBottom('auto'));
+            // Mark as read when a new message arrives AND the chat is visible
+            if (document.visibilityState === 'visible') markAsRead();
+          }
 
           // Contact info autofill: detect phone/address in incoming text messages
           if (data.message_type === 'text' && data.content && data.sender_id !== user?.id) {
@@ -691,8 +727,11 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
         }
       })
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [conversation.id]);
+    // Fallback poll: realtime events drive instant delivery, this guarantees
+    // messages still arrive if the socket quietly dies.
+    const pollInterval = setInterval(() => { void pollNewMessages(); }, 5000);
+    return () => { clearInterval(pollInterval); supabase.removeChannel(channel); };
+  }, [conversation.id, loadingMessages]);
 
   // Mark messages as read only when the chat is actually visible on screen
   const markAsRead = useCallback(() => {
