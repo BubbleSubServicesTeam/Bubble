@@ -167,12 +167,24 @@ export default function PinScreen({
     setDigits(digitsRef.current.split(''));
     setError('');
   }
-  function deleteDigit() {
-    if (loading) return;
-    digitsRef.current = digitsRef.current.slice(0, -1);
-    setDigits(digitsRef.current.split(''));
-    setError('');
-  }
+
+  // Security: if the user leaves Bubble mid-entry (tab hidden, app switched
+  // away, or page closing), erase any half-typed PIN or password.
+  useEffect(() => {
+    function wipeSecrets() {
+      if (document.visibilityState === 'hidden' || document.visibilityState === 'unloaded') {
+        digitsRef.current = '';
+        setDigits([]);
+        setPassword('');
+      }
+    }
+    document.addEventListener('visibilitychange', wipeSecrets);
+    window.addEventListener('pagehide', wipeSecrets);
+    return () => {
+      document.removeEventListener('visibilitychange', wipeSecrets);
+      window.removeEventListener('pagehide', wipeSecrets);
+    };
+  }, []);
 
   // Blur any focused input/textarea when the PIN screen appears so
   // physical-keyboard digits don't leak into the chat text box underneath

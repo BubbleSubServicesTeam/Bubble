@@ -155,6 +155,33 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
   const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
 
+  // Security: if the user leaves Bubble (tab hidden, app switched away, or the
+  // page is being closed) while a PIN or password is half-typed, erase it so a
+  // returning user — or someone who picks up the device — starts clean.
+  useEffect(() => {
+    function wipeSecrets() {
+      setPinDigits([]);
+      setPinConfirmDigits([]);
+      setGateDigits([]);
+      setNewPassword('');
+      setConfirmPassword('');
+      setCurrentPassword('');
+      setDeletePassword('');
+      setDeleteOtpCode('');
+    }
+    const handler = () => {
+      if (document.visibilityState === 'hidden') wipeSecrets();
+    };
+    document.addEventListener('visibilitychange', handler);
+    window.addEventListener('pagehide', wipeSecrets);
+    window.addEventListener('blur', handler);
+    return () => {
+      document.removeEventListener('visibilitychange', handler);
+      window.removeEventListener('pagehide', wipeSecrets);
+      window.removeEventListener('blur', handler);
+    };
+  }, []);
+
   // Email change
   const [showEmailChange, setShowEmailChange] = useState(initialSub === 'email');
   const [newEmail, setNewEmail] = useState('');

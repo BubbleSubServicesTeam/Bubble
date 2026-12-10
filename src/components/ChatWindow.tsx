@@ -1981,7 +1981,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
 
                   {/* Bubble */}
                   {(() => { const isMedia = msg.message_type === 'gif' || msg.message_type === 'image' || msg.message_type === 'file' || msg.message_type === 'iframe' || msg.message_type === 'code' || msg.message_type === 'location'; return (
-                  <div className={`flex flex-col ${isMedia ? 'w-full max-w-[min(720px,calc(100vw-3rem))]' : 'w-fit max-w-[92%] sm:max-w-[min(92%,720px)]'} ${isMe ? 'items-end' : 'items-start'}`}>
+                  <div className={`flex flex-col ${isMedia ? 'w-full' : 'w-fit max-w-[92%] sm:max-w-[min(92%,720px)]'} ${isMe ? 'items-end' : 'items-start'}`}>
                     {!isMe && conversation.is_group && isFirst && (
                       <button onClick={() => msg.sender && setShowProfile(msg.sender as Profile)} className="text-[11px] text-slate-500 font-medium mb-1 ml-1 hover:text-sky-500 transition-colors">{getSenderName(msg)}</button>
                     )}
