@@ -1018,8 +1018,10 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     try {
       const res = await fetch(url);
       const blob = await res.blob();
-      const mime = blob.type || (isVideoUrl(url) ? 'video/mp4' : 'image/gif');
-      const ext = mime.includes('mp4') ? 'mp4' : mime.includes('webm') ? 'webm' : 'gif';
+      // GIF-picker URLs are real .gif files now; keep the true mime so they
+      // download as GIFs, not videos.
+      const mime = blob.type || (url.toLowerCase().includes('.gif') ? 'image/gif' : isVideoUrl(url) ? 'video/mp4' : 'image/gif');
+      const ext = mime.includes('gif') ? 'gif' : mime.includes('mp4') ? 'mp4' : mime.includes('webm') ? 'webm' : 'gif';
       await sendSealedMedia('gif', 'gifs', blob, { file_name: `gif.${ext}`, file_mime: mime }, {});
     } catch {
       alert('Could not send this GIF. Try another one.');
@@ -1397,7 +1399,8 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       const a = document.createElement('a');
       a.href = href;
       const path = new URL(url, window.location.origin).pathname;
-      a.download = path.split('/').pop() || 'bubble-media';
+      const raw = decodeURIComponent(path.split('/').pop() || 'bubble-media');
+      a.download = raw === 'gif.mp4' ? 'gif.gif' : raw || 'bubble-media';
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1634,11 +1637,16 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
 
   const replyMsg = replyTo ? messages.find(m => m.id === replyTo.id) ?? replyTo : null;
 
-  // Videos uploaded from the attach button are sent as 'gif' type with a video
-  // mime — those should play inline with controls, unlike looping GIFs.
+  // Videos attached from the paperclip button land in the uploads/ storage
+  // folder; GIF-picker sends land in gifs/. Only uploads play as videos —
+  // picker GIFs stay animated GIFs even when their mime says video/mp4.
   function isUploadedVideoMessage(msg: Message) {
-    if (msg.file_mime?.startsWith('video/')) return true;
-    return /\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(msg.file_name ?? '');
+    const url = msg.media_url ?? msg.gif_url ?? '';
+    if (url.includes('/upload/') || url.includes('/uploads/')) {
+      if (msg.file_mime?.startsWith('video/')) return true;
+      return /\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(msg.file_name ?? '');
+    }
+    return false;
   }
 
   function getReplyPreview(msg: Message) {
@@ -2958,6 +2966,10 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
           conversationId={conversation.id}
           isGroup={conversation.is_group}
           isCreator={conversation.created_by === user?.id}
+          onWallpaperChange={id => {
+            setWallpaper(id);
+            try { localStorage.setItem(`bubble-wallpaper-${conversation.id}`, id); } catch { /* ignore */ }
+          }}
           onClose={() => setShowWallpaperPicker(false)}
         />
       )}

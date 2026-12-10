@@ -23,18 +23,19 @@ import NotificationPrivacySettings from './NotificationPrivacySettings';
 import {
   X, Check, Camera, AlertTriangle,
   ArrowLeft, Eye, EyeOff, Mail, Trash2, User, Shield, Sun, Moon, Palette, DollarSign, Lock, Delete, Globe, ChevronDown, Ban,
-  Fingerprint, Plus, KeyRound, Smartphone, Monitor, Tablet, LogOut, Code2, QrCode, Copy, RefreshCw, Loader2, PhoneCall
+  Fingerprint, Plus, KeyRound, Smartphone, Monitor, Tablet, LogOut, Code2, QrCode, Copy, RefreshCw, Loader2, PhoneCall, Keyboard
 } from 'lucide-react';
 import FingerprintScanner from './FingerprintScanner';
 import { getBiometricCapability, enrollFingerprintWithPattern, listFingerprints, deleteFingerprint, FingerprintRecord, type TouchPattern } from '../lib/fingerprint';
 import { listDeviceSessions, deleteDeviceSession, type DeviceSession } from '../lib/deviceSessions';
 import { getCustomDeviceName, setCustomDeviceName } from '../lib/location';
 import BubbleLoader from './BubbleLoader';
+import { comboFromEvent, comboToLabel, comboMatches, getStoredHotkey, storeHotkey, type HotkeyKind } from '../lib/hotkeys';
 import { BubbleKey } from './BubbleKey';
 import type { SettingsSub, SettingsTab } from '../lib/routes';
 
 type Props = { onClose: () => void; initialTab: SettingsTab; initialSub: SettingsSub | null; onTabChange: (tab: SettingsTab) => void; onSubChange: (sub: SettingsSub | null) => void };
-type Tab = SettingsTab;
+type HotkeyRecording = HotkeyKind | null;type Tab = SettingsTab;
 type DeleteStep = 'confirm' | 'password' | 'verify_email' | 'enter_code';
 type PinSetupStep = 'menu' | 'choose_length' | 'enter_new' | 'confirm_new' | 'done';
 type PasswordStep = 'pin_gate' | 'form' | 'forgot_pin' | 'forgot_password' | 'email_sent' | 'done';
@@ -62,6 +63,35 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
   const { t } = useAppLang();
   const [tab, setTab] = useState<Tab>(initialTab);
   const selectTab = (next: Tab) => { setTab(next); onTabChange(next); };
+
+  // Emergency shortcut recording (Security tab). Captures the next key combo
+  // pressed anywhere and saves it for the chosen action on this device.
+  const [recordingHotkey, setRecordingHotkey] = useState<HotkeyRecording>(null);
+  const [hotkeyRefresh, setHotkeyRefresh] = useState(0);
+  const otherHotkeyRef = useRef<(() => HotkeyKind) | null>(null);
+  otherHotkeyRef.current = () => (recordingHotkey === 'lock' ? 'logout' : 'lock');
+  useEffect(() => {
+    if (!recordingHotkey || !user) return;
+    const recording = recordingHotkey;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setRecordingHotkey(null); e.preventDefault(); return; }
+      const combo = comboFromEvent(e);
+      if (!combo) return; // Ignore bare keys and standalone modifier presses.
+      e.preventDefault();
+      e.stopPropagation();
+      const other = getStoredHotkey(user.id, otherHotkeyRef.current!());
+      if (other && comboMatches(e, other)) {
+        alert('That combination is already used by the other shortcut. Pick a different one.');
+        return;
+      }
+      storeHotkey(user.id, recording, combo);
+      setRecordingHotkey(null);
+      setHotkeyRefresh(n => n + 1);
+    };
+    // Capture phase so the combo wins over other listeners while recording.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [recordingHotkey, user]);
 
   // Profile tab
   const [firstName, setFirstName] = useState(profile?.first_name ?? '');
@@ -1766,7 +1796,69 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
                 </button>
               </div>
 
-              {/* End-to-end encryption / outside platforms switch */}
+              {/* Emergency keyboard shortcuts (recorded on this device) */}
+              <div className="bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.06] rounded-2xl p-4">
+                <div className="flex items-start gap-3 mb-3">
+                  <div className="w-9 h-9 rounded-xl bg-sky-500/10 flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <Keyboard size={16} className="text-sky-500" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-slate-900 dark:text-white font-semibold text-[14px] mb-1">Emergency Shortcuts</p>
+                    <p className="text-slate-500 dark:text-slate-500 text-[13px] leading-relaxed">
+                      Keyboard combos that work instantly on this device. The two shortcuts can't be the same.
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {([
+                    { kind: 'lock' as HotkeyKind, label: 'Lock Bubble now', desc: 'Jump straight to the PIN screen' },
+                    { kind: 'logout' as HotkeyKind, label: 'Log out now', desc: 'Sign out immediately' },
+                  ]).map(item => {
+                    const stored = user ? getStoredHotkey(user.id, item.kind) : null;                    const otherKind: HotkeyKind = item.kind === 'lock' ? 'logout' : 'lock';
+                    const other = user ? getStoredHotkey(user.id, otherKind) : null;
+                    const recording = recordingHotkey === item.kind;
+                    return (
+                      <div key={item.kind} className="flex items-center gap-2">
+                        <button
+                          onClick={() => {
+                            if (recording) { setRecordingHotkey(null); return; }
+                            setRecordingHotkey(item.kind);
+                          }}
+                          className={`flex-1 flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium border transition-all ${
+                            recording
+                              ? 'border-sky-500 bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                              : stored
+                                ? 'border-sky-500/40 bg-sky-500/[0.07] text-slate-900 dark:text-white'
+                                : 'border-slate-200 dark:border-white/10 text-slate-500 hover:border-sky-400 hover:text-sky-500'
+                          }`}>
+                          <span className="text-left">
+                            {item.label}
+                            <span className="block text-[11px] font-normal opacity-70">{recording ? 'Press any key combination…' : item.desc}</span>
+                          </span>
+                          <span className="flex items-center gap-1.5 flex-shrink-0">
+                            {stored && !recording && (
+                              <kbd className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-white/10 border border-slate-200 dark:border-white/10 text-[11px] font-semibold">{comboToLabel(stored)}</kbd>
+                            )}
+                            {recording ? <X size={14} /> : <Plus size={14} />}
+                          </span>
+                        </button>
+                        {stored && !recording && (
+                          <button
+                            onClick={() => { if (user) { storeHotkey(user.id, item.kind, null); setHotkeyRefresh(n => n + 1); } }}
+                            className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition-all flex-shrink-0"
+                            title="Remove shortcut"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                {recordingHotkey && (
+                  <p className="text-[11px] text-sky-500 mt-2">Tip: use a combo with a modifier key, like Alt + Space or Ctrl + Shift + L.</p>
+                )}
+              </div>
               <div className="bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.06] rounded-2xl p-4">
                 <div className="flex items-start gap-3 mb-4">
                   <div className="w-9 h-9 rounded-xl bg-green-500/10 flex items-center justify-center flex-shrink-0 mt-0.5">

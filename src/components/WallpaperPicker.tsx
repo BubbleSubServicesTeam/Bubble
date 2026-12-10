@@ -8,10 +8,11 @@ type Props = {
   conversationId: string;
   isGroup: boolean;
   isCreator: boolean;
+  onWallpaperChange?: (wallpaperId: string) => void;
   onClose: () => void;
 };
 
-export default function WallpaperPicker({ conversationId, isGroup, isCreator, onClose }: Props) {
+export default function WallpaperPicker({ conversationId, isGroup, isCreator, onWallpaperChange, onClose }: Props) {
   const { user } = useAuth();
   const [current, setCurrent] = useState('none');
   const [saving, setSaving] = useState(false);
@@ -42,6 +43,7 @@ export default function WallpaperPicker({ conversationId, isGroup, isCreator, on
     setSaving(true);
     setCurrent(id);
     if (!id.startsWith('custom:')) setCustomUrl(null);
+    onWallpaperChange?.(id);
     await upsert(id);
     setSaving(false);
   }
@@ -75,6 +77,7 @@ export default function WallpaperPicker({ conversationId, isGroup, isCreator, on
       setCustomUrl(url);
       const wallpaperId = `custom:${url}`;
       setCurrent(wallpaperId);
+      onWallpaperChange?.(wallpaperId);
       await upsert(wallpaperId);
     } catch (err) {
       console.error('Wallpaper upload failed:', err);

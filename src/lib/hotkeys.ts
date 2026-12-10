@@ -1,6 +1,8 @@
 // Device-local emergency keyboard shortcuts (set in Security settings).
 // A shortcut is a normalized string like "Alt+Space" or "Ctrl+Shift+L".
 
+export type HotkeyKind = 'lock' | 'logout';
+
 const LOCK_KEY = (userId: string) => `bubble-hotkey-lock-${userId}`;
 const LOGOUT_KEY = (userId: string) => `bubble-hotkey-logout-${userId}`;
 
@@ -31,11 +33,11 @@ export function comboToLabel(combo: string): string {
   return combo.split('+').map(p => (p === 'Cmd' ? '⌘' : p === 'Ctrl' ? 'Ctrl' : p)).join(' + ');
 }
 
-export function getStoredHotkey(userId: string, kind: 'lock' | 'logout'): string | null {
+export function getStoredHotkey(userId: string, kind: HotkeyKind): string | null {
   try { return localStorage.getItem((kind === 'lock' ? LOCK_KEY : LOGOUT_KEY)(userId)); } catch { return null; }
 }
 
-export function storeHotkey(userId: string, kind: 'lock' | 'logout', combo: string | null) {
+export function storeHotkey(userId: string, kind: HotkeyKind, combo: string | null) {
   const key = (kind === 'lock' ? LOCK_KEY : LOGOUT_KEY)(userId);
   try {
     if (combo) localStorage.setItem(key, combo);

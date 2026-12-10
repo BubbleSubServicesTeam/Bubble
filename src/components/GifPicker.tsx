@@ -22,7 +22,9 @@ function toTenorGifs(data: any): TenorGif[] {
   if (!Array.isArray(data?.data)) return [];
   return data.data.map((g: any) => ({
     id: g.id,
-    url: g.images?.original?.mp4 ?? g.images?.original?.url ?? g.images?.downsized?.url ?? '',
+    // Send the real GIF file, not Giphy's mp4 rendition — mp4 downloads
+    // and plays like a video instead of an animated GIF.
+    url: g.images?.original?.gif ?? g.images?.original?.url ?? g.images?.downsized?.url ?? '',
     preview: g.images?.fixed_height_small?.mp4 ?? g.images?.fixed_height_small?.url ?? g.images?.downsized_small?.url ?? '',
   })).filter((g: TenorGif) => g.url);
 }
