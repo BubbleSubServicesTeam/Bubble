@@ -731,7 +731,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     // messages still arrive if the socket quietly dies.
     const pollInterval = setInterval(() => { void pollNewMessages(); }, 5000);
     return () => { clearInterval(pollInterval); supabase.removeChannel(channel); };
-  }, [conversation.id, loadingMessages]);
+  }, [conversation.id]);
 
   // Mark messages as read only when the chat is actually visible on screen
   const markAsRead = useCallback(() => {
