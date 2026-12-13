@@ -101,13 +101,13 @@ export default function PollMessage({ pollId, userId }: Props) {
   const totalVotes = Object.values(poll.votes).reduce((sum, users) => sum + users.length, 0);
 
   return (
-    <div className="p-3 min-w-[220px] space-y-3">
+    <div className="p-4 sm:p-5 w-full space-y-4">
       <div className="flex items-start gap-2">
-        <BarChart2 size={15} className="text-orange-400 flex-shrink-0 mt-0.5" />
-        <p className="text-white font-semibold text-[13px] leading-snug">{poll.question}</p>
+        <BarChart2 size={16} className="text-orange-400 flex-shrink-0 mt-0.5" />
+        <p className="text-white font-semibold text-[15px] leading-snug">{poll.question}</p>
       </div>
 
-      <div className="space-y-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
         {poll.options.map((option, i) => {
           const voters = poll.votes[String(i)] ?? [];
           const hasVoted = voters.includes(userId);
@@ -128,10 +128,10 @@ export default function PollMessage({ pollId, userId }: Props) {
                 className={`absolute inset-y-0 left-0 rounded-xl transition-all duration-500 ${hasVoted ? 'bg-white/30' : 'bg-white/15'}`}
                 style={{ width: `${pct}%` }}
               />
-              <div className="relative px-3 py-2 flex items-center justify-between gap-2">
+              <div className="relative px-4 py-2.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  {hasVoted && <Check size={11} className="text-white flex-shrink-0" />}
-                  <span className="text-white text-[12px] font-medium">{option}</span>
+                  {hasVoted && <Check size={12} className="text-white flex-shrink-0" />}
+                  <span className="text-white text-[13px] font-medium">{option}</span>
                 </div>
                 <span className="text-white/60 text-[11px] flex-shrink-0">{pct}%</span>
               </div>
@@ -140,7 +140,7 @@ export default function PollMessage({ pollId, userId }: Props) {
         })}
       </div>
 
-      <p className="text-white/50 text-[10px] text-right">
+      <p className="text-white/50 text-[11px] text-right">
         {totalVotes} vote{totalVotes !== 1 ? 's' : ''}
         {poll.allows_multiple && poll.max_choices && poll.max_choices > 1 && ` · max ${poll.max_choices} per voter`}
       </p>

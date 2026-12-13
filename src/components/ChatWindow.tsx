@@ -3,7 +3,7 @@ import KeyboardPassword from './KeyboardPassword';
 import { useMessageKeyboard, useBubbleKeyboardHeight } from '../lib/messageKeyboard';
 import TextEffectText from './TextEffectText';
 import { applyTextEffectSpan, remapTextEffectSpans, type TextEffect, type TextEffectSpan, type TextRange } from '../lib/textEffects';
-import { supabase, Conversation, Profile, Message, smartName, effectiveStatus, SENDER_PROFILE_COLUMNS } from '../lib/supabase';
+import { supabase, Conversation, Profile, Message, MessagePin, smartName, effectiveStatus, SENDER_PROFILE_COLUMNS } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { useCall } from '../lib/calls';
 import { getBrowserTranslationLang, translateBatchFull } from '../lib/translate';
@@ -48,6 +48,7 @@ import { detectContactInfo, hasNewInfo } from '../lib/contactAutofill';
 import { fetchContactDetails, saveContactDetails, CONTACT_DETAIL_FIELDS, type ContactDetails } from '../lib/contactDetails';
 import { fetchImportMeta, fetchImportState, type ImportMeta, type ImportState } from '../lib/whatsappImport';
 import DocCollab, { type ChatDoc } from './DocCollab';
+import DocCreator from './DocCreator';
 
 type Props = {
   conversation: Conversation;
@@ -162,6 +163,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
   const [showPollCreator, setShowPollCreator] = useState(false);
   const [showFormCreator, setShowFormCreator] = useState(false);
   const [showIframeModal, setShowIframeModal] = useState(false);
+  const [showDocCreator, setShowDocCreator] = useState(false);
   const [showSelfieModal, setShowSelfieModal] = useState(false);
   const [showSendMoney, setShowSendMoney] = useState(false);
   const [showVoiceRecorder, setShowVoiceRecorder] = useState(false);
@@ -1237,21 +1239,34 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
 
   async function handleSendIframe(url: string, title: string, message: string) {
     setShowIframeModal(false);
+    // Send the caption first (oldest first, like WhatsApp), then the embed.
+    // The embed's insert returns its row so the caption is never overtaken by
+    // realtime arriving out of order and vanishing.
     if (message) {
-      const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const textPayload: any = {
+      const { error: captionError } = await supabase.from('messages').insert({
         conversation_id: conversation.id,
         sender_id: user!.id,
         message_type: 'text',
         content: message,
-          sender_language: profile?.native_language ?? null,
+        sender_language: profile?.native_language ?? null,
         reply_to: replyTo?.id ?? null,
-        reply_excerpt: null,
+        reply_excerpt: replyExcerpt || null,
         reactions: {},
-      };
-      setMessages(prev => [...prev, { ...textPayload, content: message, id: tempId, created_at: new Date().toISOString(), edited_at: null, deleted_at: null, duration_seconds: null, sender: profile ?? undefined }]);
-      requestAnimationFrame(() => scrollToBottom('auto', true));
-      await supabase.from('messages').insert(textPayload);
+      });
+      if (captionError) console.error('Caption insert failed:', captionError);
+      // Optimistically show the caption right away so the chat feels instant.
+      setMessages(prev => [...prev, {
+        id: `temp-${Date.now()}-cap`,
+        conversation_id: conversation.id,
+        sender_id: user!.id,
+        message_type: 'text',
+        content: message,
+        reactions: {},
+        created_at: new Date(Date.now() - 1000).toISOString(),
+        edited_at: null,
+        deleted_at: null,
+        sender: profile ?? undefined,
+      } as Message]);
     }
     await sendMessage('iframe', { content: url, file_name: title });
   }
@@ -2120,6 +2135,38 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
             </p>
           </div>
         )}
+        {pinnedTray.length > 0 && (
+          <div className="mb-3 rounded-2xl border border-sky-500/20 bg-sky-500/[0.06] overflow-hidden">
+            <div className="flex items-center gap-2 px-3 py-2 border-b border-sky-500/15">
+              <Pin size={13} className="text-sky-500 flex-shrink-0" />
+              <span className="text-[11px] font-semibold text-sky-600 dark:text-sky-400 uppercase tracking-wider">Pinned</span>
+              <span className="text-[11px] text-slate-400">{pinnedTray.length}</span>
+            </div>
+            <div className="max-h-44 overflow-y-auto scrollbar-thin divide-y divide-sky-500/10">
+              {pinnedTray.map(({ pin, msg }) => (
+                <div key={pin.id} className="flex items-center gap-2 px-3 py-2 hover:bg-sky-500/[0.06] transition-colors group/pin">
+                  <button
+                    onClick={() => { const el = document.querySelector(`[data-message-id="${msg.id}"]`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}
+                    className="flex-1 min-w-0 text-left"
+                  >
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                      {msg.sender_id === user?.id ? 'You' : getSenderName(msg)} · {getReplyPreview(msg)}
+                    </p>
+                    <p className="text-[12px] text-slate-900 dark:text-white truncate">{msg.content || msg.file_name || (msg.message_type === 'image' ? 'Photo' : 'Message')}</p>
+                  </button>
+                  <span className="text-[10px] text-slate-400 flex-shrink-0">{pin.scope === 'everyone' ? 'For all' : 'For you'}</span>
+                  <button
+                    onClick={() => unpinMessage(pin)}
+                    title="Unpin"
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition-colors flex-shrink-0"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {grouped.map(group => (
           <div key={group.date}>
             <div className="flex items-center gap-3 my-4">
@@ -2157,7 +2204,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
                   </div>
 
                   {/* Bubble */}
-                  {(() => { const isMedia = msg.message_type === 'gif' || msg.message_type === 'image' || msg.message_type === 'file' || msg.message_type === 'iframe' || msg.message_type === 'code' || msg.message_type === 'location' || msg.message_type === 'doc'; return (
+                  {(() => { const isMedia = msg.message_type === 'gif' || msg.message_type === 'image' || msg.message_type === 'file' || msg.message_type === 'iframe' || msg.message_type === 'code' || msg.message_type === 'location' || msg.message_type === 'doc' || msg.message_type === 'poll' || msg.message_type === 'form'; return (
                   <div className={`flex flex-col ${isMedia ? 'w-full' : 'w-fit max-w-[92%] sm:max-w-[min(92%,720px)]'} ${isMe ? 'items-end' : 'items-start'}`}>
                     {!isMe && conversation.is_group && isFirst && (
                       <button onClick={() => msg.sender && setShowProfile(msg.sender as Profile)} className="text-[11px] text-slate-500 font-medium mb-1 ml-1 hover:text-sky-500 transition-colors">{getSenderName(msg)}</button>
@@ -2293,11 +2340,15 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
                       )}
 
                       {msg.message_type === 'poll' && msg.content && user && (
-                        <PollMessage pollId={msg.content} userId={user.id} />
+                        <div className="w-full">
+                          <PollMessage pollId={msg.content} userId={user.id} />
+                        </div>
                       )}
 
                       {msg.message_type === 'form' && msg.content && user && (
-                        <FormMessage formId={msg.content} userId={user.id} />
+                        <div className="w-full">
+                          <FormMessage formId={msg.content} userId={user.id} />
+                        </div>
                       )}
 
                       {msg.message_type === 'iframe' && msg.content && (
@@ -2980,6 +3031,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
             else if (opt === 'money') setShowSendMoney(true);
             else if (opt === 'gif') setShowGifPicker(true);
             else if (opt === 'location') setShowLocationPicker(true);
+            else if (opt === 'doc') setShowDocCreator(true);
           }}
         />
       )}
@@ -3061,10 +3113,106 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
         />
       )}
 
+      {/* Shared doc creation: title + pick who can edit */}
+      {showDocCreator && (
+        <DocCreator
+          members={conversation.members ?? []}
+          currentUserId={user?.id ?? ''}
+          onCreate={async (title, editorIds) => {
+            setShowDocCreator(false);
+            await handleCreateDoc(title, editorIds);
+          }}
+          onClose={() => setShowDocCreator(false)}
+        />
+      )}
+
       {showIframeModal && (
         <IframeModal
           onSubmit={handleSendIframe}
           onClose={() => setShowIframeModal(false)}
+        />
+      )}
+
+      {/* Pin dialog: pick who sees the pin */}
+      {pinPrompt && (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setPinPrompt(null)}>
+          <div
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-white/5">
+              <h2 className="text-slate-900 dark:text-white font-bold text-[16px]">Pin message</h2>
+              <button onClick={() => setPinPrompt(null)} className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/5 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors">
+                <X size={15} />
+              </button>
+            </div>
+            <div className="px-5 py-4">
+              <p className="text-[13px] text-slate-500 dark:text-slate-400 mb-3 line-clamp-2">
+                {getReplyPreview(pinPrompt) || (pinPrompt.content || pinPrompt.file_name || 'Message')}
+              </p>
+              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Who can see this pin?</p>
+              {(['self', 'everyone'] as const).map(scope => (
+                <button
+                  key={scope}
+                  onClick={() => { setPinOrderPrompt({ msg: pinPrompt, scope }); setPinPrompt(null); }}
+                  className="w-full text-left p-3 mb-2 rounded-2xl border border-slate-200 dark:border-white/10 hover:border-sky-400/60 hover:bg-sky-500/5 transition-all"
+                >
+                  <p className="text-[13px] font-semibold text-slate-900 dark:text-white">
+                    {scope === 'self' ? 'Only for me' : 'For everyone'}
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {scope === 'self' ? 'Pinned in your list only — others never see it.' : 'Shows in the pinned tray for all chat members.'}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pin order prompt: choose position 1, 2, 3… */}
+      {pinOrderPrompt && (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setPinOrderPrompt(null)}>
+          <div
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-white/5">
+              <h2 className="text-slate-900 dark:text-white font-bold text-[16px]">Pin position</h2>
+              <button onClick={() => setPinOrderPrompt(null)} className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/5 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors">
+                <X size={15} />
+              </button>
+            </div>
+            <div className="p-5">
+              <p className="text-[12px] text-slate-500 dark:text-slate-400 mb-3">Pick where this pin should appear in your pinned list.</p>
+              <div className="flex flex-wrap gap-2">
+                {[1, 2, 3, 4, 5].map(n => (
+                  <button
+                    key={n}
+                    onClick={() => { void pinMessage(pinOrderPrompt.msg, pinOrderPrompt.scope, n); }}
+                    className="w-11 h-11 rounded-xl border border-slate-200 dark:border-white/10 text-[14px] font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-500 hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400 transition-all"
+                  >
+                    {n}
+                  </button>
+                ))}
+                <button
+                  onClick={() => { void pinMessage(pinOrderPrompt.msg, pinOrderPrompt.scope); }}
+                  className="px-4 h-11 rounded-xl bg-sky-500 text-white text-[13px] font-semibold hover:bg-sky-400 transition-all"
+                >
+                  Add to end
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Shared doc collaboration modal */}
+      {activeDoc && (
+        <DocCollab
+          doc={activeDoc}
+          members={conversation.members ?? []}
+          onClose={() => setActiveDoc(null)}
         />
       )}
 
@@ -3353,6 +3501,36 @@ function EmbedFrame({ url, file_name }: { url: string; file_name: string | null 
   const [activated, setActivated] = useState(false);
   const info = getEmbedInfo(url);
   const displayUrl = url.includes('src=') ? (url.match(/src=["']([^"']+)["']/i)?.[1] ?? url) : url;
+  // Drag the bottom edge to resize. Stored locally per embed so it sticks.
+  const sizeKey = `bubble-embed-size-${displayUrl}`;
+  const [height, setHeight] = useState<number | null>(() => {
+    try { const v = localStorage.getItem(sizeKey); return v ? Number(v) : null; } catch { return null; }
+  });
+  const [resizing, setResizing] = useState(false);
+  const dragRef = useRef<{ startY: number; startH: number } | null>(null);
+
+  function beginResize(e: React.PointerEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    dragRef.current = { startY: e.clientY, startH: height ?? info.height };
+    setResizing(true);
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+  }
+  function moveResize(e: React.PointerEvent) {
+    if (!dragRef.current) return;
+    const next = Math.min(2000, Math.max(160, dragRef.current.startH + (e.clientY - dragRef.current.startY)));
+    setHeight(next);
+  }
+  function endResize() {
+    dragRef.current = null;
+    setResizing(false);
+    setHeight(h => {
+      if (h != null) { try { localStorage.setItem(sizeKey, String(h)); } catch { /* ignore */ } }
+      return h;
+    });
+  }
+
+  const currentHeight = height ?? info.height;
 
   if (activated || !info.isVideo) {
     return (
@@ -3361,16 +3539,28 @@ function EmbedFrame({ url, file_name }: { url: string; file_name: string | null 
           <ExternalLink size={13} className="text-purple-400 flex-shrink-0" />
           <p className="opacity-70 text-[11px] truncate">{file_name || url}</p>
         </div>
-        <iframe
-          src={info.src}
-          allow="clipboard-write; encrypted-media; fullscreen; picture-in-picture; web-share; autoplay"
-          allowFullScreen
-          className="w-full rounded-xl border-0"
-          style={{ height: info.height }}
-          title={file_name || 'Embed'}
-          loading="lazy"
-          tabIndex={-1}
-        />
+        <div className="relative w-full" style={{ height: currentHeight }}>
+          <iframe
+            src={info.src}
+            allow="clipboard-write; encrypted-media; fullscreen; picture-in-picture; web-share; autoplay"
+            allowFullScreen
+            className="w-full h-full rounded-xl border-0"
+            title={file_name || 'Embed'}
+            loading="lazy"
+            tabIndex={-1}
+          />
+          {/* Drag handle at the bottom edge to resize the embed */}
+          <div
+            onPointerDown={beginResize}
+            onPointerMove={moveResize}
+            onPointerUp={endResize}
+            onPointerCancel={endResize}
+            title="Drag to resize"
+            className="absolute bottom-0 left-0 right-0 h-2.5 cursor-ns-resize z-10 flex items-end justify-center touch-none"
+          >
+            <span className={`w-16 h-1.5 rounded-full mb-0.5 transition-colors ${resizing ? 'bg-purple-400' : 'bg-white/50 dark:bg-white/25 hover:bg-purple-400'}`} />
+          </div>
+        </div>
         <a
           href={displayUrl}
           target="_blank"
