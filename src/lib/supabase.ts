@@ -103,7 +103,7 @@ export type Message = {
   id: string;
   conversation_id: string;
   sender_id: string;
-  message_type: 'text' | 'image' | 'gif' | 'voicemail' | 'call_started' | 'call_ended' | 'file' | 'poll' | 'form' | 'money' | 'iframe' | 'code' | 'location';
+  message_type: 'text' | 'image' | 'gif' | 'voicemail' | 'call_started' | 'call_ended' | 'file' | 'poll' | 'form' | 'money' | 'iframe' | 'code' | 'location' | 'doc';
   content: string | null;
   gif_url: string | null;
   media_url: string | null;
@@ -124,6 +124,17 @@ export type Message = {
   sender?: Profile;
   caption?: string | null;
   read_by?: string[];
+  doc_id?: string | null;
+};
+
+export type MessagePin = {
+  id: string;
+  message_id: string;
+  conversation_id: string;
+  pinned_by: string;
+  scope: 'self' | 'everyone';
+  pin_order: number;
+  created_at: string;
 };
 
 export type Notification = {

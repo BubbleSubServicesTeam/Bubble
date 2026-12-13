@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Mic, Link, BarChart2, Camera, DollarSign, X, FileText, Film, MapPin } from 'lucide-react';
+import { Mic, Link, BarChart2, Camera, DollarSign, X, FileText, Film, MapPin, NotebookPen } from 'lucide-react';
 
 export type AttachOption =
   | 'file'
@@ -10,7 +10,8 @@ export type AttachOption =
   | 'money'
   | 'form'
   | 'gif'
-  | 'location';
+  | 'location'
+  | 'doc';
 
 type Props = {
   onSelect: (option: AttachOption) => void;
@@ -28,6 +29,7 @@ const OPTIONS: { key: AttachOption; icon: React.ReactNode; label: string; color:
   { key: 'money',     icon: <DollarSign size={20} />, label: 'Send Money',    color: 'bg-emerald-500' },
   { key: 'gif',       icon: <Film size={20} />,       label: 'GIF',          color: 'bg-sky-500' },
   { key: 'location',  icon: <MapPin size={20} />,     label: 'Location',     color: 'bg-rose-500' },
+  { key: 'doc',       icon: <NotebookPen size={20} />, label: 'Shared Doc',   color: 'bg-indigo-500' },
 ];
 
 export default function AttachMenu({ onSelect, onClose, hasPayPal }: Props) {

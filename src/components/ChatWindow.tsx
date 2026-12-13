@@ -11,7 +11,7 @@ import { uploadMedia } from '../lib/mediaUpload';
 import { GifMedia, isVideoUrl } from './GifStudio';
 import Avatar from './Avatar';
 import ProfileModal from './ProfileModal';
-import { Bell, Languages } from 'lucide-react';
+import { Bell, Languages, Pin, NotebookPen, Pencil } from 'lucide-react';
 import GifPicker from './GifPicker';
 import GroupInfoModal from './GroupInfoModal';
 import AttachMenu from './AttachMenu';
@@ -47,6 +47,7 @@ import { LocationMap, LocationPicker } from './LocationMap';
 import { detectContactInfo, hasNewInfo } from '../lib/contactAutofill';
 import { fetchContactDetails, saveContactDetails, CONTACT_DETAIL_FIELDS, type ContactDetails } from '../lib/contactDetails';
 import { fetchImportMeta, fetchImportState, type ImportMeta, type ImportState } from '../lib/whatsappImport';
+import DocCollab, { type ChatDoc } from './DocCollab';
 
 type Props = {
   conversation: Conversation;
@@ -199,6 +200,12 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     senderName: string;
     info: Record<string, string | null>;
   } | null>(null);
+  const [activeDoc, setActiveDoc] = useState<ChatDoc | null>(null);
+  const [pins, setPins] = useState<MessagePin[]>([]);
+  const [pinPrompt, setPinPrompt] = useState<Message | null>(null);
+  const [pinOrderPrompt, setPinOrderPrompt] = useState<{ msg: Message; scope: 'self' | 'everyone' } | null>(null);
+  // Undo stack for pins/reactions: each entry restores prior state when Ctrl+Z fires.
+  const undoStackRef = useRef<{ label: string; run: () => Promise<void> | void }[]>([]);
 
   // Reply selection box
   const [lensActive, setLensActive] = useState(false);
@@ -492,6 +499,112 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
         return n;
       });
     }
+  }
+
+  // ---- Pinning ----
+  const loadPins = useCallback(async () => {
+    const { data } = await supabase
+      .from('message_pins')
+      .select('*')
+      .eq('conversation_id', conversation.id)
+      .order('pin_order', { ascending: true });
+    if (data) setPins(data as MessagePin[]);
+  }, [conversation.id]);
+
+  useEffect(() => { void loadPins(); }, [loadPins]);
+
+  useEffect(() => {
+    const channel = supabase
+      .channel(`pins_${conversation.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_pins', filter: `conversation_id=eq.${conversation.id}` }, () => { void loadPins(); })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [conversation.id, loadPins]);
+
+  // Pins I can see: mine (any scope) plus other people's 'everyone' pins.
+  const myVisiblePins = pins
+    .filter(p => p.pinned_by === user?.id || p.scope === 'everyone')
+    // If the same message is pinned by multiple people, keep the highest-priority row
+    .filter((p, i, arr) => arr.findIndex(q => q.message_id === p.message_id) === i)
+    .sort((a, b) => a.pin_order - b.pin_order || new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+  const pinnedTray = myVisiblePins
+    .map(p => ({ pin: p, msg: messages.find(m => m.id === p.message_id) }))
+    .filter((e): e is { pin: MessagePin; msg: Message } => Boolean(e.msg));
+
+  function pushUndo(label: string, run: () => Promise<void> | void) {
+    undoStackRef.current.push({ label, run });
+    if (undoStackRef.current.length > 25) undoStackRef.current.shift();
+    setUndoToast(label);
+  }
+
+  const [undoToast, setUndoToast] = useState<string | null>(null);
+
+  async function pinMessage(msg: Message, scope: 'self' | 'everyone', order?: number) {
+    if (!user) return;
+    const existing = pins.find(p => p.message_id === msg.id && p.pinned_by === user.id);
+    if (existing) return;
+    let finalOrder = order;
+    if (finalOrder == null) {
+      // Default: append after my current pins
+      const myOrders = pins.filter(p => p.pinned_by === user.id).map(p => p.pin_order);
+      finalOrder = (myOrders.length > 0 ? Math.max(...myOrders) : 0) + 1;
+    }
+    const { error } = await supabase.from('message_pins').insert({
+      message_id: msg.id,
+      conversation_id: conversation.id,
+      scope,
+      pin_order: finalOrder,
+    });
+    if (error) { alert('Could not pin this message. Try again.'); return; }
+    void loadPins();
+    pushUndo('Message pinned', async () => {
+      await supabase.from('message_pins').delete().eq('message_id', msg.id).eq('pinned_by', user.id);
+      void loadPins();
+    });
+    setPinPrompt(null);
+    setPinOrderPrompt(null);
+  }
+
+  async function unpinMessage(pin: MessagePin) {
+    const { error } = await supabase.from('message_pins').delete().eq('id', pin.id);
+    if (error) return;
+    void loadPins();
+    pushUndo('Message unpinned', async () => {
+      await supabase.from('message_pins').insert({
+        message_id: pin.message_id,
+        conversation_id: pin.conversation_id,
+        pinned_by: pin.pinned_by,
+        scope: pin.scope,
+        pin_order: pin.pin_order,
+      });
+      void loadPins();
+    });
+  }
+
+  async function movePin(pin: MessagePin, direction: -1 | 1) {
+    const siblings = myVisiblePins;
+    const idx = siblings.findIndex(p => p.id === pin.id);
+    const swap = siblings[idx + direction];
+    if (!swap) return;
+    await supabase.from('message_pins').update({ pin_order: swap.pin_order }).eq('id', pin.id);
+    if (swap.pinned_by === user?.id) {
+      await supabase.from('message_pins').update({ pin_order: pin.pin_order }).eq('id', swap.id);
+    }
+    void loadPins();
+  }
+
+  async function handleCreateDoc(title: string, editorIds: string[]) {
+    if (!user) return;
+    const { data, error } = await supabase
+      .from('chat_docs')
+      .insert({ conversation_id: conversation.id, title, created_by: user.id })
+      .select()
+      .maybeSingle();
+    if (error || !data) { alert('Could not create the doc. Try again.'); return; }
+    if (editorIds.length > 0) {
+      await supabase.from('chat_doc_editors').insert(editorIds.map(uid => ({ doc_id: data.id, user_id: uid })));
+    }
+    sendMessage('doc', { content: data.title, doc_id: data.id }, { file_name: data.title });
   }
 
   const displayProfile = conversation.is_self_chat ? profile : otherProfile;
@@ -1452,6 +1565,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
   async function toggleReaction(msgId: string, emoji: string, _currentReactions?: Record<string, string[]>) {
     if (!user) return;
     const prevReactions = messages.find(m => m.id === msgId)?.reactions ?? {};
+    const hadReaction = (prevReactions[emoji] ?? []).includes(user.id);
     // Optimistic: update local state immediately
     setMessages(prev => prev.map(m => {
       if (m.id !== msgId) return m;
@@ -1470,6 +1584,10 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     if (error) {
       // Revert optimistic update on failure
       setMessages(prev => prev.map(m => m.id === msgId ? { ...m, reactions: prevReactions } : m));
+    } else if (!hadReaction) {
+      pushUndo('Reaction added', async () => {
+        await supabase.rpc('toggle_message_reaction', { p_message_id: msgId, p_emoji: emoji });
+      });
     }
     setShowEmojiFor(null);
   }
@@ -1565,6 +1683,25 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       sendMessage();
     }
   }
+
+  // Ctrl+Z anywhere in the chat: first undoes the latest pin/reaction action;
+  // when the stack is empty it goes back to the previous chat.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.shiftKey) return;
+      if (undoStackRef.current.length === 0) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      e.preventDefault();
+      const entry = undoStackRef.current.pop();
+      if (entry) {
+        setUndoToast(null);
+        void entry.run();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   async function trashConversation() {
     if (!user) return;
@@ -1699,6 +1836,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     if (msg.message_type === 'code') return msg.file_name ? `Code: ${msg.file_name}` : `Code: ${msg.code_language || 'snippet'}`;
     if (msg.message_type === 'file') return msg.file_name ?? 'File';
     if (msg.message_type === 'location') return `Location: ${msg.file_name ?? 'Shared'}`;
+    if (msg.message_type === 'doc') return `Doc: ${msg.content || msg.file_name || 'Shared doc'}`;
     return msg.content ?? '';
   }
 
@@ -2019,7 +2157,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
                   </div>
 
                   {/* Bubble */}
-                  {(() => { const isMedia = msg.message_type === 'gif' || msg.message_type === 'image' || msg.message_type === 'file' || msg.message_type === 'iframe' || msg.message_type === 'code' || msg.message_type === 'location'; return (
+                  {(() => { const isMedia = msg.message_type === 'gif' || msg.message_type === 'image' || msg.message_type === 'file' || msg.message_type === 'iframe' || msg.message_type === 'code' || msg.message_type === 'location' || msg.message_type === 'doc'; return (
                   <div className={`flex flex-col ${isMedia ? 'w-full' : 'w-fit max-w-[92%] sm:max-w-[min(92%,720px)]'} ${isMe ? 'items-end' : 'items-start'}`}>
                     {!isMe && conversation.is_group && isFirst && (
                       <button onClick={() => msg.sender && setShowProfile(msg.sender as Profile)} className="text-[11px] text-slate-500 font-medium mb-1 ml-1 hover:text-sky-500 transition-colors">{getSenderName(msg)}</button>
@@ -2036,7 +2174,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
                     )}
 
                     <div className={`relative rounded-2xl overflow-hidden ${msg.message_type === 'text' ? 'w-fit max-w-full min-w-[80px]' : ''} ${
-                      msg.message_type === 'gif' || msg.message_type === 'image' || msg.message_type === 'voicemail' || msg.message_type === 'poll' || msg.message_type === 'form' || msg.message_type === 'iframe' || msg.message_type === 'money' || msg.message_type === 'code' || msg.message_type === 'location' ? '' :
+                      msg.message_type === 'gif' || msg.message_type === 'image' || msg.message_type === 'voicemail' || msg.message_type === 'poll' || msg.message_type === 'form' || msg.message_type === 'iframe' || msg.message_type === 'money' || msg.message_type === 'code' || msg.message_type === 'location' || msg.message_type === 'doc' ? '' :
                       isMe ? 'bg-sky-500 text-white shadow-[0_1px_2px_rgba(2,132,199,0.25)]' : 'bg-slate-100 dark:bg-slate-800 dark:text-slate-100 text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
                     } ${replyTarget ? 'rounded-tl-md rounded-tr-md' : ''}`}>
 
@@ -2244,6 +2382,30 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
                         );
                       })()}
 
+                      {msg.message_type === 'doc' && msg.doc_id && (
+                        <button
+                          onClick={async () => {
+                            const { data } = await supabase
+                              .from('chat_docs')
+                              .select('*, editors:chat_doc_editors(user_id)')
+                              .eq('id', msg.doc_id!)
+                              .maybeSingle();
+                            if (data) setActiveDoc(data as unknown as ChatDoc);
+                            else alert('This doc could not be opened.');
+                          }}
+                          className="flex items-center gap-3 px-4 py-3.5 w-full text-left bg-gradient-to-br from-sky-500/10 to-indigo-500/10 hover:from-sky-500/20 hover:to-indigo-500/20 border border-sky-500/20 transition-all"
+                        >
+                          <div className="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center flex-shrink-0">
+                            <NotebookPen size={18} className="text-indigo-500" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[13px] font-semibold text-slate-900 dark:text-white truncate">{msg.content || msg.file_name || 'Shared doc'}</p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">Shared doc — tap to open & collaborate</p>
+                          </div>
+                          <Pencil size={14} className="text-sky-500 flex-shrink-0" />
+                        </button>
+                      )}
+
                       {msg.message_type === 'money' && (
                         <div className="min-w-[200px] rounded-2xl overflow-hidden border border-emerald-500/20">
                           <div className="bg-emerald-500/10 px-4 py-2.5 flex items-center gap-2">
@@ -2318,6 +2480,9 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
                           {copiedId === msg.id ? <Check size={13} className="text-green-400" /> : <Copy size={13} />}
                         </MsgAction>
                       )}
+                      <MsgAction onClick={() => setPinPrompt(msg)} title="Pin message">
+                        <Pin size={13} />
+                      </MsgAction>
                       <MsgAction onClick={() => setShowEmojiFor(showEmojiFor === msg.id ? null : msg.id)} title="React">
                         <Smile size={13} />
                       </MsgAction>
