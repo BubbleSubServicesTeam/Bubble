@@ -7,7 +7,6 @@ const LOCK_KEY = (userId: string) => `bubble-hotkey-lock-${userId}`;
 const LOGOUT_KEY = (userId: string) => `bubble-hotkey-logout-${userId}`;
 
 const NAMED_KEYS: Record<string, string> = {
-  ' ': 'Space',
   Escape: 'Esc',
   ArrowUp: 'Up',
   ArrowDown: 'Down',
@@ -15,10 +14,17 @@ const NAMED_KEYS: Record<string, string> = {
   ArrowRight: 'Right',
 };
 
+// macOS sends Option+Space with a non-printing space character (non-breaking
+// space), so normalize all whitespace to a readable "Space" before labeling.
+function keyLabel(key: string): string {
+  if (key.trim() === '' || key === ' ') return 'Space';
+  return NAMED_KEYS[key] ?? (key.length === 1 ? key.toUpperCase() : key);
+}
+
 export function comboFromEvent(e: KeyboardEvent): string | null {
-  const named = NAMED_KEYS[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key);
   // Standalone modifier presses are not a usable combo.
   if (['Control', 'Alt', 'Shift', 'Meta', 'CapsLock', 'Tab'].includes(e.key)) return null;
+  const named = keyLabel(e.key);
   const parts: string[] = [];
   if (e.ctrlKey) parts.push('Ctrl');
   if (e.altKey) parts.push('Alt');
@@ -30,7 +36,7 @@ export function comboFromEvent(e: KeyboardEvent): string | null {
 }
 
 export function comboToLabel(combo: string): string {
-  return combo.split('+').map(p => (p === 'Cmd' ? '⌘' : p === 'Ctrl' ? 'Ctrl' : p)).join(' + ');
+  return combo.split('+').map(p => (p === 'Cmd' ? '⌘' : p === 'Ctrl' ? 'Ctrl' : p === 'Alt' ? 'Opt' : p)).join(' + ');
 }
 
 export function getStoredHotkey(userId: string, kind: HotkeyKind): string | null {

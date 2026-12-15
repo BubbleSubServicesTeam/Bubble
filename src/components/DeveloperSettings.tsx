@@ -28,9 +28,13 @@ type OAuthClient = {
 type NewSecret = { clientId: string; secret: string; rotated: boolean };
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+const BUBBLE_API_URL = `${SUPABASE_URL}/functions/v1/bubble-api`;
 const MCP_URL = new URL('/functions/v1/bubble-api/mcp', SUPABASE_URL).toString();
 const OAUTH_ISSUER = `${SUPABASE_URL}/functions/v1/oauth-provider`;
 const PREVIEW_URL = 'https://bubble.bolt.host/';
+
+const TERMINAL_INSTALL_CMD = `mkdir -p ~/.local/bin && curl -fsSL ${PREVIEW_URL}terminal/bubble.js -o ~/.local/bin/bubble && chmod +x ~/.local/bin/bubble`;
+const TERMINAL_ACTIVATE_CMD = `export PATH="$HOME/.local/bin:$PATH" BUBBLE_URL="${BUBBLE_API_URL}" BUBBLE_KEY="bub_..." && bubble whoami`;
 
 const APP_AUTHORIZE_URL = `${PREVIEW_URL}oauth/authorize`;
 
@@ -137,7 +141,7 @@ export default function DeveloperSettings({ userId }: { userId: string }) {
   );
 }
 
-function SetupGuide({ userId }: { userId: string }) {
+function SetupGuide(_props: { userId: string }) {
   const [step, setStep] = useState(0);
   const [copiedField, copy] = useCopy();
   const [mcpCopied, setMcpCopied] = useState(false);
@@ -377,6 +381,8 @@ function SetupGuide({ userId }: { userId: string }) {
           ))}
         </div>
       </div>
+
+      <InstallBubbleTerminal />
     </div>
   );
 }
@@ -566,6 +572,57 @@ function ApiKeysSection({ userId }: { userId: string }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function InstallBubbleTerminal() {
+  const [copiedField, copy] = useCopy();
+
+  return (
+    <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.02] p-4 space-y-3">
+      <div className="flex items-center gap-1.5">
+        <Terminal size={13} className="text-slate-400" />
+        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Terminal</p>
+      </div>
+      <p className="text-slate-600 dark:text-slate-300 text-[12px] leading-relaxed">
+        Install Bubble in Apple Terminal, then activate it with your Bubble API key.
+      </p>
+      <TerminalCommand
+        label="Install"
+        value={TERMINAL_INSTALL_CMD}
+        copied={copiedField === 'terminal-install'}
+        onCopy={() => copy(TERMINAL_INSTALL_CMD, 'terminal-install')}
+      />
+      <TerminalCommand
+        label="Activate"
+        value={TERMINAL_ACTIVATE_CMD}
+        copied={copiedField === 'terminal-activate'}
+        onCopy={() => copy(TERMINAL_ACTIVATE_CMD, 'terminal-activate')}
+      />
+      <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
+        Replace <span className="font-mono text-slate-700 dark:text-slate-200">bub_...</span> with a key from the API Keys tab above before running the activate command.
+      </p>
+    </div>
+  );
+}
+
+function TerminalCommand({ label, value, copied, onCopy }: { label: string; value: string; copied: boolean; onCopy: () => void }) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{label} command</span>
+        <button
+          onClick={onCopy}
+          className="flex items-center gap-1 text-[11px] font-medium text-sky-500 hover:text-sky-400 transition-colors"
+        >
+          {copied ? <Check size={11} /> : <Copy size={11} />}
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      <code className="block break-all whitespace-normal rounded-xl bg-slate-900 dark:bg-black/40 px-3 py-2.5 text-[11px] leading-relaxed font-mono text-emerald-300">
+        {value}
+      </code>
     </div>
   );
 }
