@@ -35,7 +35,7 @@ const OAUTH_ISSUER = `${SUPABASE_URL}/functions/v1/oauth-provider`;
 const PREVIEW_URL = 'https://bubble.bolt.host/';
 
 const TERMINAL_INSTALL_CMD = `command -v node >/dev/null 2>&1 || { echo 'Bubble needs Node.js. Install it in Apple Terminal with: brew install node'; exit 1; }; mkdir -p ~/.bubble/bin && curl -fsSL ${PREVIEW_URL}terminal/bubble.js -o ~/.bubble/bin/bubble && chmod +x ~/.bubble/bin/bubble && touch ~/.zshrc && (grep -q 'export PATH="$HOME/.bubble/bin:$PATH"' ~/.zshrc 2>/dev/null || echo 'export PATH="$HOME/.bubble/bin:$PATH"' >> ~/.zshrc) && export PATH="$HOME/.bubble/bin:$PATH" && printf 'Bubble is installed. Now paste the Activate command below.\\n'`;
-const TERMINAL_ACTIVATE_CMD = `BUBBLE_URL="${BUBBLE_API_URL}" BUBBLE_KEY="bub_..." bubble whoami`;
+const TERMINAL_ACTIVATE_CMD = 'bubble';
 
 const APP_AUTHORIZE_URL = `${PREVIEW_URL}oauth/authorize`;
 
@@ -587,7 +587,7 @@ function InstallBubbleTerminal() {
         <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Terminal</p>
       </div>
       <p className="text-slate-600 dark:text-slate-300 text-[12px] leading-relaxed">
-        Install Bubble in Apple Terminal, then activate it with your Bubble API key.
+        Install Bubble in Apple Terminal, then run it and approve the sign-in from your Bubble web app — no API key needed.
       </p>
       <p className="text-amber-600 dark:text-amber-400 text-[11px] leading-relaxed">
         Bubble needs Node.js on your Mac. If <span className="font-mono">bubble</span> says it cannot run, open Apple Terminal and run <span className="font-mono">brew install node</span> first.
@@ -599,13 +599,13 @@ function InstallBubbleTerminal() {
         onCopy={() => copy(TERMINAL_INSTALL_CMD, 'terminal-install')}
       />
       <TerminalCommand
-        label="Activate"
+        label="Run & sign in"
         value={TERMINAL_ACTIVATE_CMD}
         copied={copiedField === 'terminal-activate'}
         onCopy={() => copy(TERMINAL_ACTIVATE_CMD, 'terminal-activate')}
       />
       <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
-        Replace <span className="font-mono text-slate-700 dark:text-slate-200">bub_...</span> with a key from the API Keys tab above before running the activate command.
+        After running <span className="font-mono text-slate-700 dark:text-slate-200">bubble</span>, open the link it shows (or the code) in your browser, approve it while signed in to Bubble, and the terminal signs in to the same account. Type <span className="font-mono text-slate-700 dark:text-slate-200">help</span> there for all commands.
       </p>
     </div>
   );

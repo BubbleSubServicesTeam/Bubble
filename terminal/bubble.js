@@ -12,12 +12,23 @@
  */
 import { createClient } from '@supabase/supabase-js';
 import { createInterface } from 'node:readline/promises';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
-import { homedir, platform } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, unlinkSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { randomBytes } from 'node:crypto';
 
 // ---------- config ----------
+
+// Load ./.env from the project root so "npm run terminal" works with zero setup.
+if (existsSync('.env')) {
+  for (const line of readFileSync('.env', 'utf8').split('\n')) {
+    const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+    if (match && process.env[match[1]] === undefined) {
+      process.env[match[1]] = match[2].replace(/^["']|["']$/g, '');
+    }
+  }
+}
 
 const env = (key, fallbackKey) => process.env[key] ?? process.env[fallbackKey];
 const SUPABASE_URL = env('BUBBLE_SUPABASE_URL', 'VITE_SUPABASE_URL');
@@ -85,7 +96,7 @@ function saveSession(session) {
 }
 
 function clearSession() {
-  try { existsSync(SESSION_FILE) && (require('node:fs').unlinkSync(SESSION_FILE)); } catch { /* ignore */ }
+  try { if (existsSync(SESSION_FILE)) unlinkSync(SESSION_FILE); } catch { /* ignore */ }
 }
 
 function makeClient(session) {
@@ -120,13 +131,6 @@ async function refreshIfNeeded(session) {
 }
 
 // ---------- auth ----------
-
-function generateDeviceCode() {
-  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const bytes = require('node:crypto').randomBytes(8);
-  const code = Array.from(bytes, b => alphabet[b % alphabet.length]).join('');
-  return `${code.slice(0, 4)}-${code.slice(4)}`;
-}
 
 async function deviceLogin() {
   console.log(c.bold('\n  Sign in to Bubble'));
