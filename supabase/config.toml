@@ -30,3 +30,6 @@ verify_jwt = true
 
 [functions.qr-login]
 verify_jwt = false
+
+[functions.terminal-auth]
+verify_jwt = false

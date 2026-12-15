@@ -12,6 +12,7 @@ import InstallPrompt from './components/InstallPrompt';
 import BubbleLoader from './components/BubbleLoader';
 import PinScreen from './components/PinScreen';
 import OAuthAuthorizePage from './components/OAuthAuthorizePage';
+import TerminalLoginPage from './components/TerminalLoginPage';
 import MaintenanceScreen from './components/MaintenanceScreen';
 import ProfileLoadError from './components/ProfileLoadError';
 import ActiveTabGuard from './components/ActiveTabGuard';
@@ -151,6 +152,21 @@ function AppInner() {
       <ActiveTabGuard userId={user.id}>
         <OAuthAuthorizePage />
         {pinOverlay}
+        <BubblePopupHost />
+      </ActiveTabGuard>
+    );
+  }
+
+  // Terminal device sign-in: same approval style as the OAuth page. Works for
+  // signed-in users; signed-out visitors are sent to the login page first and
+  // land back here because the URL keeps the device code.
+  if (path.startsWith('/terminal-login/')) {
+    const deviceCode = decodeURIComponent(path.split('/')[2] ?? '');
+    if (!user) return <AuthPage initialScreen="signin" />;
+    if (!profile) return <LoadingScreen />;
+    return (
+      <ActiveTabGuard userId={user.id}>
+        <TerminalLoginPage deviceCode={deviceCode} />
         <BubblePopupHost />
       </ActiveTabGuard>
     );
