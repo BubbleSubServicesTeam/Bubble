@@ -7,12 +7,12 @@ Messages you send from the terminal appear instantly in the Bubble web app (and 
 ## Install (one time)
 
 1. Open the Bubble web app, go to **Settings > Developer Settings**, stay on the **Setup Guide** tab, and scroll to the **Terminal** card.
-2. Copy the **Install** command, paste it into Apple Terminal, press Enter.
-3. Copy the **Run & sign in** command (it is just the word `bubble`) and press Enter.
+2. Copy the **Install & sign in** command, paste it into Apple Terminal, and press Return. It downloads the app, sets everything up, and immediately starts the sign-in below.
+3. The `bubble` command works in every new terminal window afterwards (open a new window if the current one says "command not found").
 
 ## Sign in (Claude Code style)
 
-When you run `bubble`, it shows a web address and a short code:
+Right after installing — or any time you run `bubble` — it shows a web address and a short code:
 
 ```
 Sign in to Bubble in your browser:

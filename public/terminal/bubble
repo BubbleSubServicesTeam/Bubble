@@ -288,7 +288,12 @@ if [ $# -gt 0 ]; then
   exit 0
 fi
 
-load_session && echo "Signed in as ${EMAIL:-Bubble user}. Type help for commands."
+if ! load_session; then
+  echo "Welcome to Bubble. Let's sign you in."
+  cmd_login
+else
+  echo "Signed in as ${EMAIL:-Bubble user}. Type help for commands."
+fi
 while true; do
   printf 'bubble> '
   IFS= read -r line || { echo; break; }

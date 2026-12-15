@@ -35,7 +35,7 @@ const OAUTH_ISSUER = `${SUPABASE_URL}/functions/v1/oauth-provider`;
 const PREVIEW_URL = 'https://bubble.bolt.host/';
 
 const TERMINAL_ENV_LINE = `printf 'BUBBLE_SUPABASE_URL=%s\\nBUBBLE_SUPABASE_ANON_KEY=%s\\n' '${SUPABASE_URL}' '${import.meta.env.VITE_SUPABASE_ANON_KEY ?? ''}' > ~/.bubble/bubble.env`;
-const TERMINAL_INSTALL_CMD = `mkdir -p ~/.bubble/bin && curl -fsSL ${PREVIEW_URL}terminal/bubble -o ~/.bubble/bin/bubble && chmod +x ~/.bubble/bin/bubble && ${TERMINAL_ENV_LINE} && (echo $PATH | grep -q "$HOME/.bubble/bin" || echo 'export PATH="$HOME/.bubble/bin:$PATH"' >> ~/.zshrc) && export PATH="$HOME/.bubble/bin:$PATH" && printf 'Bubble is installed. Run "bubble" to sign in.\\n'`;
+const TERMINAL_INSTALL_CMD = `mkdir -p ~/.bubble/bin && curl -fsSL ${PREVIEW_URL}terminal/bubble -o ~/.bubble/bin/bubble && chmod +x ~/.bubble/bin/bubble && ${TERMINAL_ENV_LINE} && touch ~/.zshrc ~/.bash_profile && (grep -q '$HOME/.bubble/bin' ~/.zshrc || echo 'export PATH="$HOME/.bubble/bin:$PATH"' >> ~/.zshrc) && (grep -q '$HOME/.bubble/bin' ~/.bash_profile || echo 'export PATH="$HOME/.bubble/bin:$PATH"' >> ~/.bash_profile) && printf '\\nBubble is installed. Starting sign-in...\\n\\n' && "$HOME/.bubble/bin/bubble"`;
 const TERMINAL_ACTIVATE_CMD = 'bubble';
 
 const APP_AUTHORIZE_URL = `${PREVIEW_URL}oauth/authorize`;
@@ -588,22 +588,22 @@ function InstallBubbleTerminal() {
         <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Terminal</p>
       </div>
       <p className="text-slate-600 dark:text-slate-300 text-[12px] leading-relaxed">
-        Install Bubble in Apple Terminal — no Node.js or anything else needed — then run it and approve the sign-in from your Bubble web app.
+        Install Bubble in Apple Terminal — no Node.js or anything else needed. Paste the command, press Return, and it signs you in right away.
       </p>
       <TerminalCommand
-        label="Install"
+        label="Install & sign in"
         value={TERMINAL_INSTALL_CMD}
         copied={copiedField === 'terminal-install'}
         onCopy={() => copy(TERMINAL_INSTALL_CMD, 'terminal-install')}
       />
       <TerminalCommand
-        label="Run & sign in"
+        label="Open Bubble again later"
         value={TERMINAL_ACTIVATE_CMD}
         copied={copiedField === 'terminal-activate'}
         onCopy={() => copy(TERMINAL_ACTIVATE_CMD, 'terminal-activate')}
       />
       <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
-        After running <span className="font-mono text-slate-700 dark:text-slate-200">bubble</span>, open the link it shows, approve it while signed in to Bubble, and the terminal signs in to the same account. Type <span className="font-mono text-slate-700 dark:text-slate-200">help</span> there for all commands.
+        When the terminal shows a sign-in link, open it (even on your phone), press <span className="font-medium">Approve</span> while signed in to Bubble, and the terminal signs in to the same account. The <span className="font-mono text-slate-700 dark:text-slate-200">bubble</span> command works in every new terminal window; type <span className="font-mono text-slate-700 dark:text-slate-200">help</span> for all commands. If your current window still says command not found, close it and open a new one.
       </p>
     </div>
   );
