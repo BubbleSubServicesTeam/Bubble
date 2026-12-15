@@ -18,6 +18,7 @@ import ActiveTabGuard from './components/ActiveTabGuard';
 import { useMaintenanceStatus } from './lib/maintenance';
 import { ROUTES, UNLOCK_RETURN_KEY, currentPath } from './lib/routes';
 import { comboFromEvent, comboMatches, getStoredHotkey } from './lib/hotkeys';
+import BubblePopupHost from './components/BubblePopups';
 
 function isRunningAsPWA(): boolean {
   return (
@@ -150,6 +151,7 @@ function AppInner() {
       <ActiveTabGuard userId={user.id}>
         <OAuthAuthorizePage />
         {pinOverlay}
+        <BubblePopupHost />
       </ActiveTabGuard>
     );
   }
@@ -159,6 +161,7 @@ function AppInner() {
       {profile?.is_suspended && <SuspendedNotice />}
       {chatApp}
       {pinOverlay}
+      <BubblePopupHost />
     </ActiveTabGuard>
   );
 }

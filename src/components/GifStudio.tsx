@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth';
 import Avatar from './Avatar';
 import { X, Upload, Trash2, Send, Search, Sparkles, Film, Scissors, Users } from 'lucide-react';
 import BubbleLoader from './BubbleLoader';
+import { bubbleToast } from './BubblePopups';
 
 type Props = {
   onClose: () => void;
@@ -92,7 +93,7 @@ export default function GifStudio({ onClose, conversations, onShareGif }: Props)
       await loadGifs();
     } catch (err) {
       console.error('Upload failed:', err);
-      alert('Failed to upload. Please try again.');
+      bubbleToast('Failed to upload. Please try again.', 'error');
     } finally {
       setUploading(false);
     }
@@ -167,7 +168,7 @@ export default function GifStudio({ onClose, conversations, onShareGif }: Props)
       await loadGifs();
     } catch (err) {
       console.error('Trim/upload failed:', err);
-      alert('Failed to process video. Try a different file.');
+      bubbleToast('Failed to process video. Try a different file.', 'error');
     } finally {
       setTrimming(false);
     }

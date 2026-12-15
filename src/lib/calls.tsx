@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, useCallback } f
 import { supabase } from './supabase';
 import { useAuth } from './auth';
 import type { Profile } from './supabase';
+import { bubbleToast } from '../components/BubblePopups';
 
 export type CallType = 'audio' | 'video';
 export type CallRole = 'caller' | 'callee';
@@ -256,7 +257,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       });
     } catch (err) {
       console.error('Failed to get media:', err);
-      alert('Could not access microphone. Please check your browser permissions.');
+      bubbleToast('Could not access the microphone. Please check your browser permissions.', 'error');
       return;
     }
 

@@ -49,6 +49,7 @@ import { fetchContactDetails, saveContactDetails, CONTACT_DETAIL_FIELDS, type Co
 import { fetchImportMeta, fetchImportState, type ImportMeta, type ImportState } from '../lib/whatsappImport';
 import DocCollab, { type ChatDoc } from './DocCollab';
 import DocCreator from './DocCreator';
+import { bubbleToast } from './BubblePopups';
 
 type Props = {
   conversation: Conversation;
@@ -504,13 +505,23 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
   }
 
   // ---- Pinning ----
+  const [pinnedMessages, setPinnedMessages] = useState<Message[]>([]);
   const loadPins = useCallback(async () => {
     const { data } = await supabase
       .from('message_pins')
       .select('*')
       .eq('conversation_id', conversation.id)
       .order('pin_order', { ascending: true });
-    if (data) setPins(data as MessagePin[]);
+    if (!data) return;
+    setPins(data as MessagePin[]);
+    const ids = (data as MessagePin[]).map((p) => p.message_id);
+    if (ids.length === 0) { setPinnedMessages([]); return; }
+    const { data: rows } = await supabase
+      .from('messages')
+      .select(`*, sender:profiles!messages_profile_sender_id_fkey(${SENDER_PROFILE_COLUMNS})`)
+      .in('id', ids)
+      .is('deleted_at', null);
+    setPinnedMessages((rows as Message[]) ?? []);
   }, [conversation.id]);
 
   useEffect(() => { void loadPins(); }, [loadPins]);
@@ -530,7 +541,10 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     .filter((p, i, arr) => arr.findIndex(q => q.message_id === p.message_id) === i)
     .sort((a, b) => a.pin_order - b.pin_order || new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
   const pinnedTray = myVisiblePins
-    .map(p => ({ pin: p, msg: messages.find(m => m.id === p.message_id) }))
+    .map(p => {
+      const msg = messages.find(m => m.id === p.message_id) ?? pinnedMessages.find(m => m.id === p.message_id);
+      return { pin: p, msg };
+    })
     .filter((e): e is { pin: MessagePin; msg: Message } => Boolean(e.msg));
 
   function pushUndo(label: string, run: () => Promise<void> | void) {
@@ -557,7 +571,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       scope,
       pin_order: finalOrder,
     });
-    if (error) { alert('Could not pin this message. Try again.'); return; }
+    if (error) { bubbleToast('Could not pin this message. Try again.', 'error'); return; }
     void loadPins();
     pushUndo('Message pinned', async () => {
       await supabase.from('message_pins').delete().eq('message_id', msg.id).eq('pinned_by', user.id);
@@ -602,7 +616,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       .insert({ conversation_id: conversation.id, title, created_by: user.id })
       .select()
       .maybeSingle();
-    if (error || !data) { alert('Could not create the doc. Try again.'); return; }
+    if (error || !data) { bubbleToast('Could not create the doc. Try again.', 'error'); return; }
     if (editorIds.length > 0) {
       await supabase.from('chat_doc_editors').insert(editorIds.map(uid => ({ doc_id: data.id, user_id: uid })));
     }
@@ -1178,7 +1192,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       const ext = mime.includes('gif') ? 'gif' : mime.includes('mp4') ? 'mp4' : mime.includes('webm') ? 'webm' : 'gif';
       await sendSealedMedia('gif', 'gifs', blob, { file_name: `gif.${ext}`, file_mime: mime }, {});
     } catch {
-      alert('Could not send this GIF. Try another one.');
+      bubbleToast('Could not send this GIF. Try another one.', 'error');
     } finally {
       setUploadingFile(false);
     }
@@ -1349,7 +1363,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       const blob = await res.blob();
       await sendSealedMedia('image', 'uploads', blob, { file_name: 'selfie.jpg', file_mime: 'image/jpeg' }, {});
     } catch (err: any) {
-      alert(err.message ?? 'Upload failed');
+      bubbleToast(err.message ?? 'Upload failed', 'error');
     } finally {
       setUploadingFile(false);
     }
@@ -1370,7 +1384,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
       await sendSealedMedia('voicemail', 'voicemails', blob, { file_name: `voice.${ext}`, file_mime: mime }, { duration_seconds: durationSeconds });
     } catch (err: any) {
-      alert(err.message ?? 'Upload failed');
+      bubbleToast(err.message ?? 'Upload failed', 'error');
     } finally {
       setUploadingFile(false);
     }
@@ -1379,7 +1393,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file || !user) return;
-    if (file.size > 100 * 1024 * 1024) { alert('File must be 100 MB or smaller.'); return; }
+    if (file.size > 100 * 1024 * 1024) { bubbleToast('File must be 100 MB or smaller.', 'error'); return; }
     setUploadingFile(true);
     try {
       const isImage = file.type.startsWith('image/');
@@ -1390,7 +1404,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
         file_mime: file.type || 'application/octet-stream',
       }, isVideo ? { content: file.name } : {});
     } catch (err: any) {
-      alert(err.message ?? 'Upload failed');
+      bubbleToast(err.message ?? 'Upload failed', 'error');
     } finally {
       setUploadingFile(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -1622,7 +1636,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       return;
     }
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) { alert('Speech recognition not supported in this browser. Try Chrome or Safari.'); return; }
+    if (!SR) { bubbleToast('Speech recognition not supported in this browser. Try Chrome or Safari.', 'error'); return; }
     const rec = new SR();
     rec.continuous = true;
     rec.interimResults = true;
@@ -1654,7 +1668,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
         dictationActiveRef.current = false;
         setListening(false);
-        alert('Microphone access was blocked. Allow it in your browser settings and try again.');
+        bubbleToast('Microphone access was blocked. Allow it in your browser settings and try again.', 'error');
         return;
       }
       // 'no-speech' and 'audio-capture' are transient — the onend restart handles them
@@ -1811,7 +1825,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
       const { data } = supabase.storage.from('media').getPublicUrl(path);
       setEditAvatarUrl(data.publicUrl);
     } catch (err: any) {
-      alert(err.message ?? 'Upload failed');
+      bubbleToast(err.message ?? 'Upload failed', 'error');
     } finally {
       setUploadingAvatar(false);
       if (avatarInputRef.current) avatarInputRef.current.value = '';
@@ -2442,7 +2456,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
                               .eq('id', msg.doc_id!)
                               .maybeSingle();
                             if (data) setActiveDoc(data as unknown as ChatDoc);
-                            else alert('This doc could not be opened.');
+                            else bubbleToast('This doc could not be opened.', 'error');
                           }}
                           className="flex items-center gap-3 px-4 py-3.5 w-full text-left bg-gradient-to-br from-sky-500/10 to-indigo-500/10 hover:from-sky-500/20 hover:to-indigo-500/20 border border-sky-500/20 transition-all"
                         >

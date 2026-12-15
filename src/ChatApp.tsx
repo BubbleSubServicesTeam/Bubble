@@ -16,6 +16,7 @@ import WhatsAppClaimBanner from './components/WhatsAppClaimBanner';
 import { ROUTES, parseAppRoute, currentPath } from './lib/routes';
 import { MessageCircle, StickyNote, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useMessageKeyboard, useBubbleKeyboardHeight } from './lib/messageKeyboard';
+import { bubbleToast } from './components/BubblePopups';
 
 export default function ChatApp() {
   const { t } = useAppLang();
@@ -464,7 +465,7 @@ export default function ChatApp() {
       const { data, error } = await supabase.rpc('redeem_conversation_invite', { p_token: joinToken });
       if (cancelled) return;
       if (error || typeof data !== 'string') {
-        window.alert('This invite link is invalid or has been revoked.');
+        bubbleToast('This invite link is invalid or has been revoked.', 'error');
         go(ROUTES.home, true);
         return;
       }
@@ -486,7 +487,7 @@ export default function ChatApp() {
         const json = await res.json();
         if (cancelled) return;
         if (!res.ok || json.error) {
-          window.alert(json.error || 'This login code is invalid or expired.');
+          bubbleToast(json.error || 'This login code is invalid or expired.', 'error');
           go(ROUTES.login, true);
           return;
         }
@@ -497,7 +498,7 @@ export default function ChatApp() {
         });
         if (cancelled) return;
         if (otpError || !otpData.session) {
-          window.alert('Could not log in with this code. It may have expired.');
+          bubbleToast('Could not log in with this code. It may have expired.', 'error');
           go(ROUTES.login, true);
           return;
         }
@@ -505,7 +506,7 @@ export default function ChatApp() {
         go(ROUTES.home, true);
       } catch {
         if (!cancelled) {
-          window.alert('Something went wrong. Please try logging in manually.');
+          bubbleToast('Something went wrong. Please try logging in manually.', 'error');
           go(ROUTES.login, true);
         }
       }

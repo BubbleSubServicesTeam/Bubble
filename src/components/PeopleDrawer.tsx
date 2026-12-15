@@ -5,6 +5,7 @@ import Avatar from './Avatar';
 import ProfileModal from './ProfileModal';
 import { X, MessageCircle, Search } from 'lucide-react';
 import BubbleLoader from './BubbleLoader';
+import { bubbleToast } from './BubblePopups';
 
 type Props = {
   onClose: () => void;
@@ -160,7 +161,7 @@ export default function PeopleDrawer({ onClose, onSelectChat }: Props) {
       onClose();
     } catch (err: any) {
       console.error('Failed to start chat:', err);
-      alert(err?.message ?? 'Failed to start conversation');
+      bubbleToast(err?.message ?? 'Failed to start conversation', 'error');
     }
   }
 

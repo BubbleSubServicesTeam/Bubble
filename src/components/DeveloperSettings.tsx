@@ -5,6 +5,7 @@ import {
   Code2, BookOpen, ChevronRight, ExternalLink, ArrowRight, Zap, Shield, Terminal,
 } from 'lucide-react';
 import BubbleLoader from './BubbleLoader';
+import { bubbleConfirm } from './BubblePopups';
 
 type ApiKeyRow = {
   id: string;
@@ -33,8 +34,8 @@ const MCP_URL = new URL('/functions/v1/bubble-api/mcp', SUPABASE_URL).toString()
 const OAUTH_ISSUER = `${SUPABASE_URL}/functions/v1/oauth-provider`;
 const PREVIEW_URL = 'https://bubble.bolt.host/';
 
-const TERMINAL_INSTALL_CMD = `mkdir -p ~/.local/bin && curl -fsSL ${PREVIEW_URL}terminal/bubble.js -o ~/.local/bin/bubble && chmod +x ~/.local/bin/bubble`;
-const TERMINAL_ACTIVATE_CMD = `export PATH="$HOME/.local/bin:$PATH" BUBBLE_URL="${BUBBLE_API_URL}" BUBBLE_KEY="bub_..." && bubble whoami`;
+const TERMINAL_INSTALL_CMD = `command -v node >/dev/null 2>&1 || { echo 'Bubble needs Node.js. Install it in Apple Terminal with: brew install node'; exit 1; }; mkdir -p ~/.bubble/bin && curl -fsSL ${PREVIEW_URL}terminal/bubble.js -o ~/.bubble/bin/bubble && chmod +x ~/.bubble/bin/bubble && touch ~/.zshrc && (grep -q 'export PATH="$HOME/.bubble/bin:$PATH"' ~/.zshrc 2>/dev/null || echo 'export PATH="$HOME/.bubble/bin:$PATH"' >> ~/.zshrc) && export PATH="$HOME/.bubble/bin:$PATH" && printf 'Bubble is installed. Now paste the Activate command below.\\n'`;
+const TERMINAL_ACTIVATE_CMD = `BUBBLE_URL="${BUBBLE_API_URL}" BUBBLE_KEY="bub_..." bubble whoami`;
 
 const APP_AUTHORIZE_URL = `${PREVIEW_URL}oauth/authorize`;
 
@@ -588,6 +589,9 @@ function InstallBubbleTerminal() {
       <p className="text-slate-600 dark:text-slate-300 text-[12px] leading-relaxed">
         Install Bubble in Apple Terminal, then activate it with your Bubble API key.
       </p>
+      <p className="text-amber-600 dark:text-amber-400 text-[11px] leading-relaxed">
+        Bubble needs Node.js on your Mac. If <span className="font-mono">bubble</span> says it cannot run, open Apple Terminal and run <span className="font-mono">brew install node</span> first.
+      </p>
       <TerminalCommand
         label="Install"
         value={TERMINAL_INSTALL_CMD}
@@ -707,7 +711,13 @@ function ClientIdsSection({ userId }: { userId: string }) {
   }
 
   async function handleRotate(client: OAuthClient) {
-    if (!window.confirm(`Generate a new secret for "${client.name}"? The current secret will stop working immediately.`)) return;
+    const proceed = await bubbleConfirm({
+      title: 'Rotate secret',
+      message: `Generate a new secret for "${client.name}"? The current secret will stop working immediately.`,
+      confirmLabel: 'Rotate',
+      danger: true,
+    });
+    if (!proceed) return;
     setRotatingId(client.id);
     setError(null);
     const secret = generateSecret();

@@ -32,6 +32,7 @@ import { getCustomDeviceName, setCustomDeviceName } from '../lib/location';
 import BubbleLoader from './BubbleLoader';
 import { comboFromEvent, comboToLabel, comboMatches, getStoredHotkey, storeHotkey, type HotkeyKind } from '../lib/hotkeys';
 import { BubbleKey } from './BubbleKey';
+import { bubbleToast } from './BubblePopups';
 import type { SettingsSub, SettingsTab } from '../lib/routes';
 
 type Props = { onClose: () => void; initialTab: SettingsTab; initialSub: SettingsSub | null; onTabChange: (tab: SettingsTab) => void; onSubChange: (sub: SettingsSub | null) => void };
@@ -81,7 +82,7 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
       e.stopPropagation();
       const other = getStoredHotkey(user.id, otherHotkeyRef.current!());
       if (other && comboMatches(e, other)) {
-        alert('That combination is already used by the other shortcut. Pick a different one.');
+        bubbleToast('That combination is already used by the other shortcut. Pick a different one.', 'error');
         return;
       }
       storeHotkey(user.id, recording, combo);
