@@ -34,7 +34,8 @@ const MCP_URL = new URL('/functions/v1/bubble-api/mcp', SUPABASE_URL).toString()
 const OAUTH_ISSUER = `${SUPABASE_URL}/functions/v1/oauth-provider`;
 const PREVIEW_URL = 'https://bubble.bolt.host/';
 
-const TERMINAL_INSTALL_CMD = `command -v node >/dev/null 2>&1 || { echo 'Bubble needs Node.js. Install it in Apple Terminal with: brew install node'; exit 1; }; mkdir -p ~/.bubble/bin && curl -fsSL ${PREVIEW_URL}terminal/bubble.js -o ~/.bubble/bin/bubble && chmod +x ~/.bubble/bin/bubble && touch ~/.zshrc && (grep -q 'export PATH="$HOME/.bubble/bin:$PATH"' ~/.zshrc 2>/dev/null || echo 'export PATH="$HOME/.bubble/bin:$PATH"' >> ~/.zshrc) && export PATH="$HOME/.bubble/bin:$PATH" && printf 'Bubble is installed. Now paste the Activate command below.\\n'`;
+const TERMINAL_ENV_LINE = `printf 'BUBBLE_SUPABASE_URL=%s\\nBUBBLE_SUPABASE_ANON_KEY=%s\\n' '${SUPABASE_URL}' '${import.meta.env.VITE_SUPABASE_ANON_KEY ?? ''}' > ~/.bubble/bubble.env`;
+const TERMINAL_INSTALL_CMD = `mkdir -p ~/.bubble/bin && curl -fsSL ${PREVIEW_URL}terminal/bubble -o ~/.bubble/bin/bubble && chmod +x ~/.bubble/bin/bubble && ${TERMINAL_ENV_LINE} && (echo $PATH | grep -q "$HOME/.bubble/bin" || echo 'export PATH="$HOME/.bubble/bin:$PATH"' >> ~/.zshrc) && export PATH="$HOME/.bubble/bin:$PATH" && printf 'Bubble is installed. Run "bubble" to sign in.\\n'`;
 const TERMINAL_ACTIVATE_CMD = 'bubble';
 
 const APP_AUTHORIZE_URL = `${PREVIEW_URL}oauth/authorize`;
@@ -587,10 +588,7 @@ function InstallBubbleTerminal() {
         <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Terminal</p>
       </div>
       <p className="text-slate-600 dark:text-slate-300 text-[12px] leading-relaxed">
-        Install Bubble in Apple Terminal, then run it and approve the sign-in from your Bubble web app — no API key needed.
-      </p>
-      <p className="text-amber-600 dark:text-amber-400 text-[11px] leading-relaxed">
-        Bubble needs Node.js on your Mac. If <span className="font-mono">bubble</span> says it cannot run, open Apple Terminal and run <span className="font-mono">brew install node</span> first.
+        Install Bubble in Apple Terminal — no Node.js or anything else needed — then run it and approve the sign-in from your Bubble web app.
       </p>
       <TerminalCommand
         label="Install"
@@ -605,7 +603,7 @@ function InstallBubbleTerminal() {
         onCopy={() => copy(TERMINAL_ACTIVATE_CMD, 'terminal-activate')}
       />
       <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
-        After running <span className="font-mono text-slate-700 dark:text-slate-200">bubble</span>, open the link it shows (or the code) in your browser, approve it while signed in to Bubble, and the terminal signs in to the same account. Type <span className="font-mono text-slate-700 dark:text-slate-200">help</span> there for all commands.
+        After running <span className="font-mono text-slate-700 dark:text-slate-200">bubble</span>, open the link it shows, approve it while signed in to Bubble, and the terminal signs in to the same account. Type <span className="font-mono text-slate-700 dark:text-slate-200">help</span> there for all commands.
       </p>
     </div>
   );

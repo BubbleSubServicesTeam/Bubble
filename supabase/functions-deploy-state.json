@@ -41,6 +41,10 @@
       "hasChanged": false,
       "hash": "c68a5c09d44165cb50a758c576332c2d43bc35af713e396c50e6a017ef5b0ab2"
     },
+    "terminal-auth": {
+      "hasChanged": false,
+      "hash": "c90d26cfcc3fe4c6ba77b25aff8de8cc0fb13799fc0ba1a0c873aeedc9af8ae2"
+    },
     "translate-message": {
       "hasChanged": false,
       "hash": "875263082452e63562770a2babcc7ad5699fc074c0d18cde0bdfaea74ae7d5ef"
