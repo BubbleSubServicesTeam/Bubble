@@ -2,55 +2,56 @@
 
 ## Product intent & audience
 
-- “Bubble” is a Vite + React chat/messaging app intended to feel polished, reliable, and production-ready, now hosted at `https://bubble.bolt.host`.
-- Core use cases include 1:1 and group chats, replies, message selection, editing, saved messages, file sharing, translation, wallpapers, notifications, availability, and account/security settings.
-- Users expect chats, drafts, authentication state, and message state to work consistently across phone and computer.
+- “Bubble” is a Vite + React chat/messaging app, hosted at `https://bubble.bolt.host`, expected to be polished, reliable, and production-ready.
+- Core use cases: 1:1 and group chats, replies, message selection/editing, saved messages, file sharing, translation, wallpapers, notifications, availability, account/security settings, and cross-device consistency (phone/computer).
+- A terminal CLI companion (`bubble`, bash + curl only, no installs) exists: device sign-in via browser approval flow (single-use, 10-minute codes), lists chats/history/unread, sends messages visible immediately in web/phone apps, searches people to start chats, updates display name, persists session locally until `logout`, with friendly empty/offline messages. A README documents run steps and a sample session.
+- Terminal install flow: Settings > Developer Settings > Terminal card provides one install command that downloads the app and writes its configuration automatically.
 
 ## Brand personality & voice
 
-- Polished, capable, and feature-rich rather than generic or barebones.
-- Chat and security flows should feel stable, immediate, trustworthy, and predictable.
-- Empty states and fallback UI should feel intentionally designed rather than like default platform UI.
+- Polished, capable, feature-rich — never generic or barebones.
+- Chat, security, and CLI flows should feel stable, immediate, and trustworthy.
+- Empty states, errors, and fallback UI should feel intentionally designed (e.g., “(no messages yet)” instead of errors, clear offline messaging).
 
 ## Visual design & UX direction
 
-- Preserve the existing Vite/React patterns and icon system; avoid unnecessary UI dependencies.
-- The composer remains bottom-oriented, supports multi-line text, and should preserve drafts without awkward page scrolling.
-- Chat opening should land at the bottom or last-read position without repeated loading states or visible jumps.
-- Message selection and replies should retain and display the exact selected excerpt, with clear source-message context near the composer and sender/header.
-- Editing needs a multi-line editor that preserves complete content for text, code, HTML, embeds, and similar message types.
-- Menus must have reliable layering, hit targets, and dismiss behavior; three-dot menu options must remain clickable above any backdrop.
-- Avatar and PIN-screen image states need loading and failure handling with polished initials/colored fallbacks.
-- File handling should accept and accurately identify broad file types, including PDFs and MIME types, with appropriate preview/download behavior.
-- Settings should use selectable geographic controls (province/state and postal/ZIP data), support visibility controls for profile/location details, and expose availability prominently near the top.
-- Favor responsive, accessible controls and explicit loading/error/empty states, especially for authentication, uploads, translation, chat menus, and settings.
+- Preserve existing Vite/React patterns and icon system; avoid unnecessary UI dependencies.
+- Composer is bottom-oriented, multi-line, preserves drafts without awkward page scrolling.
+- Chat opening lands at the bottom or last-read position without loading flicker or jumps.
+- Replies retain and display the exact selected excerpt, with clear source context near the composer and sender/header.
+- Editing uses a multi-line editor preserving full content for text, code, HTML, embeds.
+- Menus need reliable layering, hit targets, and dismiss behavior; three-dot options must stay clickable above backdrops.
+- Avatar/PIN-screen images need loading/failure handling with polished initials/colored fallbacks.
+- File handling accepts broad types (PDFs, MIME detection) with appropriate preview/download behavior.
+- Settings use selectable geographic controls (province/state, postal/ZIP), visibility controls for profile/location details, and availability prominently near the top.
+- Favor responsive, accessible controls and explicit loading/error/empty states (auth, uploads, translation, menus, settings).
 
 ## Decisions, constraints & rationale
 
-- Canonical app URL migrated to `https://bubble.bolt.host`; remaining stale references were fixed as discovered.
-- Reply selections retain the exact excerpt in the message model so sent replies and synchronization preserve what was selected.
-- Editing is enabled for the user’s own text, code, HTML, and embed messages through a larger multi-line editor.
-- Three-dot menu action label is “Copy invite link,” which currently copies the existing chat link. A server-validated auto-join link is not implemented and must not be represented as complete until authorization, abuse prevention, expiry/revocation, and membership behavior are defined.
-- Sign-in service issuer URL fixed: opening it in a browser now redirects to the real “Sign in with Bubble” page on `bubble.bolt.host`, preserving app details from the link (so client-ID links land on the actual approval flow); with no details it shows a short service description plus a link to open Bubble. Previously it was a blank screen because it pointed at a hidden machine endpoint.
-- The Client IDs “Copy sign-in link” button and displayed sign-in page address now use the real sign-in page URL, not the machine endpoint.
-- An earlier deployment of the sign-in service had not gone live (a duplicate code block broke it); the service was fixed and redeployed — verify deployments actually go live when sign-in changes are made.
-- Password/PIN lock recovery must clear correctly after the alternate credential succeeds and remain cleared after reload; still needs verification.
-- Email reset currently reports rate-limit exhaustion even when the user believes it is incorrect; reset-link delivery and rate-limit handling require investigation.
-- Draft synchronization across devices is required; local-only storage is insufficient.
-- Very large files, including PDFs and files up to 20 GB, require dedicated resumable upload/storage behavior.
-- Product rules: group wallpaper changes are creator-only; 1:1 wallpaper changes are available to either participant; silenced contacts suppress unread indicators, nudges, and push notifications; prioritized contacts receive elevated treatment.
-- Security/message rules: saved-message filtering with revert, specific file-type detection, Face ID alongside fingerprint/PIN security.
+- Canonical URL is `https://bubble.bolt.host`; stale references fixed as found.
+- Reply selections store the exact excerpt in the message model so replies and sync preserve what was selected.
+- Editing is enabled for the user’s own text/code/HTML/embed messages.
+- Three-dot menu label is “Copy invite link” (copies the chat link). Server-validated auto-join links are NOT complete — authorization, abuse prevention, expiry/revocation, and membership behavior are undefined; do not present as done.
+- Sign-in service issuer URL fixed: opens the real “Sign in with Bubble” page on `bubble.bolt.host`, preserving app details from the link (client-ID links land on the approval flow); without details, shows a service description plus link to open Bubble. Client ID “Copy sign-in link” and the displayed address use the real page URL, not the machine endpoint.
+- Earlier sign-in service deployment hadn’t gone live (duplicate code block); fixed and redeployed — verify deployments actually go live for sign-in changes.
+- The CLI sign-in flow (open link while signed in on web → Approve) is implemented; end-to-end test pending.
+- Lock-screen recovery must clear after the alternate credential succeeds and stay cleared after reload; unverified.
+- Email reset reports rate-limit exhaustion even when likely incorrect; delivery and rate-limit handling need investigation.
+- Draft sync across devices is required; local-only storage is insufficient.
+- Very large files (PDFs, up to 20 GB) require dedicated resumable upload/storage behavior.
+- Product rules: group wallpaper changes are creator-only; 1:1 wallpaper changes are either participant; silenced contacts suppress unread indicators, nudges, and push notifications; prioritized contacts get elevated treatment.
+- Security/message rules: saved-message filtering with revert, specific file-type detection, Face ID alongside fingerprint/PIN.
 
 ## Open questions & assumptions
 
-- Email reset rate-limit source, cooldown/window, scope, provider response, and delivery recording are unknown.
-- Lock-state persistence and clearing behavior need tests (correct PIN/password entry, reload, restart, tab switching, failed attempts).
-- Draft sync backend and conflict behavior across phone/computer are not verified.
-- Composer auto-resize/scroll and bottom anchoring during new messages, chat reopening, last-read restoration, and older-message reading need testing.
-- Invite-link authorization, auto-join, revocation, expiration, and abuse controls remain unspecified.
-- Upload limits, resumability, progress, failure recovery, and actual 20 GB support are unspecified.
-- Translation provider, supported languages, and offline/error behavior are unspecified.
+- Email reset rate-limit source, cooldown/window, scope, and provider behavior unknown.
+- Lock-state persistence/clearing needs tests (correct credential, reload, restart, tab switching, failed attempts).
+- Draft sync backend and conflict behavior unverified.
+- Composer auto-resize/scroll, bottom anchoring, last-read restoration, and older-message reading need testing.
+- Invite-link authorization, auto-join, revocation, expiration, and abuse controls unspecified.
+- Upload limits, resumability, progress, failure recovery, and real 20 GB support unspecified.
+- Translation provider, languages, and offline/error behavior unspecified.
 - Random logout still needs investigation (session expiry, token renewal, multi-device auth).
-- Province/state and ZIP/postal data sources, validation, and per-field visibility rules are unspecified.
-- End-to-end verification of the OAuth/sign-in flow via the fixed issuer URL (consent, approval/deny, callback) still needs testing.
-- Long-chat performance profiling and map/fullscreen location sharing, alert tones, and repository/platform integration remain open.
+- Province/state and ZIP/postal data sources, validation, and per-field visibility rules unspecified.
+- End-to-end OAuth/sign-in flow via the fixed issuer URL (consent, approve/deny, callback) needs testing, as does the CLI device sign-in flow.
+- Long-chat performance profiling, map/fullscreen location sharing, alert tones, and repo/platform integration remain open.

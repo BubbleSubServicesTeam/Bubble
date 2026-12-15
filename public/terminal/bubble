@@ -72,20 +72,21 @@ need_auth() {
 }
 
 fn() {
-  local action="$1" data="${2:-}"
+  local action="$1" data="${2:-}" out
   local body="{\"action\":\"$action\""
   [ -n "$data" ] && body="$body,$data"
   body="$body}"
-  curl -sS --max-time "$TIMEOUT" -X POST "$API/functions/v1/terminal-auth" \
+  out=$(curl -sS --max-time "$TIMEOUT" -X POST "$API/functions/v1/terminal-auth" \
     -H "apikey: $KEY" -H "Authorization: Bearer $ACCESS" \
-    -H "Content-Type: application/json" -d "$body"
+    -H "Content-Type: application/json" -d "$body") || { echo "ERROR: Could not reach Bubble. Check your internet."; return; }
+  printf '%s' "$out"
 }
 
 show_err() { echo "$1" | sed 's/^ERROR: //'; }
 
 cmd_login() {
   resp=$(curl -sS --max-time "$TIMEOUT" -X POST "$API/functions/v1/terminal-auth" \
-    -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"action":"start"}')
+    -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"action":"start"}') || { echo "Could not reach Bubble. Check your internet."; return; }
   code=$(jsonget "$resp" device_code)
   url=$(jsonget "$resp" login_url)
   if [ -z "$code" ]; then echo "Could not start sign-in. Try again."; return; fi
@@ -99,7 +100,7 @@ cmd_login() {
   printf "  Waiting for approval"
   i=0
   while [ $i -lt 200 ]; do
-    resp=$(curl -sS --max-time "$TIMEOUT" "$API/functions/v1/terminal-auth?device_code=$code" -H "apikey: $KEY")
+    resp=$(curl -sS --max-time "$TIMEOUT" "$API/functions/v1/terminal-auth?device_code=$code" -H "apikey: $KEY") || { sleep 3; i=$((i+1)); continue; }
     st=$(jsonget "$resp" status)
     case "$st" in
       approved)
