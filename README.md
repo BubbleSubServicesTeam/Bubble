@@ -12,15 +12,17 @@ Messages you send from the terminal appear instantly in the Bubble web app (and 
 
 ## Sign in (Claude Code style)
 
-Right after installing — or any time you run `bubble` — it shows a web address and a short code:
+Right after installing — or any time you run `bubble` — it shows a selectable menu like this:
 
 ```
-Sign in to Bubble in your browser:
+  ? What would you like to do?
+> 1 (o) Sign in to Bubble
+    ( ) Cancel
 
-    https://bubble.bolt.host/terminal-login/ABCD-EFGH
+  Use Up/Down, then press Return
 ```
 
-Open the address (it works even on your phone), make sure you are signed in to Bubble there, and press **Approve**. The terminal immediately signs in to the same Bubble account. Codes expire after 10 minutes, work only once, and can be denied instead of approved.
+Leave **Sign in to Bubble** selected and press Return. Bubble opens automatically in your default browser and shows the approval page with a real **Approve** button. Make sure you are signed in to Bubble there, then press **Approve**. The terminal immediately signs in to the same Bubble account. Codes expire after 10 minutes, work only once, and can be denied instead of approved.
 
 Your session is saved on this computer in `~/.bubble/session` (readable only by you), so you stay signed in until you run `logout`.
 

@@ -149,7 +149,7 @@ export default async (req: Request): Promise<Response> => {
       });
       if (error) return text("ERROR: Could not start login. Try again.");
 
-      const appOrigin = Deno.env.get("BUBBLE_APP_ORIGIN") ?? "https://bubble.bolt.host";
+      const appOrigin = "https://bubble.bolt.host";
       return json({
         device_code: code2,
         login_url: `${appOrigin}/terminal-login/${encodeURIComponent(code2)}`,
