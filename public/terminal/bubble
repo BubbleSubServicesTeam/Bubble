@@ -41,12 +41,10 @@ save_session() {
 
 clear_session() { rm -f "$SESS"; }
 
-AUTHED=0
 load_session() {
   [ -f "$SESS" ] || return 1
   . "$SESS"
   [ -n "${ACCESS:-}" ] || return 1
-  AUTHED=1
   return 0
 }
 
@@ -59,7 +57,8 @@ refresh_tokens() {
   rt=$(jsonget "$resp" refresh_token)
   [ -n "$at" ] || return 1
   save_session "$at" "$rt" "${EMAIL:-}"
-  ACCESS="$at"; REFRESH="$rt"
+  ACCESS="$at"
+  REFRESH="$rt"
 }
 
 need_auth() {
@@ -84,17 +83,69 @@ fn() {
 
 show_err() { echo "$1" | sed 's/^ERROR: //'; }
 
+choose_login() {
+  [ -t 0 ] || return 0
+
+  local selected=0 key rest first=1
+  printf '\033[?25l'
+  while true; do
+    if [ "$first" -eq 0 ]; then printf '\033[4A'; fi
+    printf '\033[2K\r  ? What would you like to do?\n'
+    if [ "$selected" -eq 0 ]; then
+      printf '\033[2K\r\033[7m  1 (o) Sign in to Bubble\033[0m\n'
+      printf '\033[2K\r    ( ) Cancel\n'
+    else
+      printf '\033[2K\r    ( ) Sign in to Bubble\n'
+      printf '\033[2K\r\033[7m  2 (o) Cancel\033[0m\n'
+    fi
+    printf '\033[2K\r  Use Up/Down, then press Return\n'
+    first=0
+
+    IFS= read -r -s -n 1 key
+    if [ -z "$key" ]; then
+      break
+    fi
+    if [ "$key" = $'\033' ]; then
+      IFS= read -r -s -n 2 rest
+      case "$rest" in
+        '[A') selected=0 ;;
+        '[B') selected=1 ;;
+      esac
+    elif [ "$key" = "1" ]; then
+      selected=0
+    elif [ "$key" = "2" ]; then
+      selected=1
+    fi
+  done
+
+  printf '\033[4A\033[J\033[?25h'
+  [ "$selected" -eq 0 ]
+}
+
+open_browser() {
+  if command -v open >/dev/null 2>&1; then
+    open "$1" >/dev/null 2>&1 || true
+  elif command -v xdg-open >/dev/null 2>&1; then
+    xdg-open "$1" >/dev/null 2>&1 || true
+  fi
+}
+
 cmd_login() {
+  choose_login || { echo "Sign-in cancelled."; return; }
+
   resp=$(curl -sS --max-time "$TIMEOUT" -X POST "$API/functions/v1/terminal-auth" \
     -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"action":"start"}') || { echo "Could not reach Bubble. Check your internet."; return; }
   code=$(jsonget "$resp" device_code)
   url=$(jsonget "$resp" login_url)
   if [ -z "$code" ]; then echo "Could not start sign-in. Try again."; return; fi
+
   echo ""
   echo "  Sign in to Bubble in your browser:"
   echo ""
   echo "      $url"
   echo ""
+  echo "  Opening Bubble sign-in in your browser..."
+  open_browser "$url"
   echo "  Or open $ORIGIN/terminal-login and enter code: $code"
   echo ""
   printf "  Waiting for approval"
@@ -106,7 +157,8 @@ cmd_login() {
       approved)
         echo ""
         hash=$(jsonget "$resp" token_hash)
-        typ=$(jsonget "$resp" type); [ -n "$typ" ] || typ=magiclink
+        typ=$(jsonget "$resp" type)
+        [ -n "$typ" ] || typ=magiclink
         vresp=$(curl -sS --max-time "$TIMEOUT" -X POST "$API/auth/v1/verify" \
           -H "apikey: $KEY" -H "Content-Type: application/json" \
           -d "{\"type\":\"$typ\",\"token_hash\":\"$hash\"}")
@@ -115,18 +167,34 @@ cmd_login() {
         em=$(jsonget "$vresp" email)
         if [ -n "$at" ]; then
           save_session "$at" "$rt" "$em"
-          ACCESS="$at"; REFRESH="$rt"; EMAIL="$em"
+          ACCESS="$at"
+          REFRESH="$rt"
+          EMAIL="$em"
           echo "  Signed in as ${em:-your Bubble account}. Type help for commands."
         else
           echo "  Sign-in failed. Run login again."
         fi
-        return ;;
-      denied)   echo ""; echo "  Sign-in was denied."; return ;;
-      expired)  echo ""; echo "  Code expired. Run login again."; return ;;
-      *) sleep 3; i=$((i+1)); printf "." ;;
+        return
+        ;;
+      denied)
+        echo ""
+        echo "  Sign-in was denied."
+        return
+        ;;
+      expired)
+        echo ""
+        echo "  Code expired. Run login again."
+        return
+        ;;
+      *)
+        sleep 3
+        i=$((i+1))
+        printf "."
+        ;;
     esac
   done
-  echo ""; echo "  Timed out. Run login again."
+  echo ""
+  echo "  Timed out. Run login again."
 }
 
 cmd_whoami() {
@@ -249,8 +317,8 @@ cmd_help() {
 
   Bubble Terminal commands
 
-    login             Sign in by approving in your browser (Bubble web app)
-    chats             List your chats (with previews and unread counts)
+    login             Sign in using the selectable browser approval menu
+    chats             List your chats with previews and unread counts
     open <number>     Open a chat from the list and show recent history
     send <message>    Send a message to the open chat
     refresh           Show new messages since the last refresh
@@ -270,18 +338,19 @@ EOF
 [ -f "$CURR" ] && CURRENT=$(cat "$CURR")
 
 if [ $# -gt 0 ]; then
-  cmd="$1"; shift
+  cmd="$1"
+  shift
   case "$cmd" in
-    chats|ls)   cmd_chats ;;
-    open)       cmd_open "$*" ;;
-    send)       cmd_send "$*" ;;
-    refresh)    cmd_refresh "$*" ;;
-    search)     cmd_search "$*" ;;
-    dm)         cmd_dm "$*" ;;
-    whoami)     cmd_whoami ;;
-    name)       cmd_name "$*" ;;
-    login)      cmd_login ;;
-    logout)     cmd_logout ;;
+    chats|ls) cmd_chats ;;
+    open) cmd_open "$*" ;;
+    send) cmd_send "$*" ;;
+    refresh) cmd_refresh "$*" ;;
+    search) cmd_search "$*" ;;
+    dm) cmd_dm "$*" ;;
+    whoami) cmd_whoami ;;
+    name) cmd_name "$*" ;;
+    login) cmd_login ;;
+    logout) cmd_logout ;;
     help|-h|--help) cmd_help ;;
     *) echo "Unknown command: $cmd"; cmd_help ;;
   esac
@@ -294,6 +363,7 @@ if ! load_session; then
 else
   echo "Signed in as ${EMAIL:-Bubble user}. Type help for commands."
 fi
+
 while true; do
   printf 'bubble> '
   IFS= read -r line || { echo; break; }
@@ -301,19 +371,19 @@ while true; do
   args="${line#* }"
   [ "$args" = "$line" ] && args=""
   case "$cmd" in
-    "")               : ;;
-    login)            cmd_login ;;
-    chats|ls)         cmd_chats ;;
-    open)             cmd_open "$args" ;;
-    send)             cmd_send "$args" ;;
-    refresh)          cmd_refresh "$args" ;;
-    search)           cmd_search "$args" ;;
-    dm)               cmd_dm "$args" ;;
-    whoami)           cmd_whoami ;;
-    name)             cmd_name "$args" ;;
-    logout)           cmd_logout ;;
-    exit|quit|q)      exit 0 ;;
-    help|-h|--help)   cmd_help ;;
-    *)                echo "Unknown: $cmd. Type help." ;;
+    "") : ;;
+    login) cmd_login ;;
+    chats|ls) cmd_chats ;;
+    open) cmd_open "$args" ;;
+    send) cmd_send "$args" ;;
+    refresh) cmd_refresh "$args" ;;
+    search) cmd_search "$args" ;;
+    dm) cmd_dm "$args" ;;
+    whoami) cmd_whoami ;;
+    name) cmd_name "$args" ;;
+    logout) cmd_logout ;;
+    exit|quit|q) exit 0 ;;
+    help|-h|--help) cmd_help ;;
+    *) echo "Unknown: $cmd. Type help." ;;
   esac
 done

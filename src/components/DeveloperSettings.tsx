@@ -35,7 +35,7 @@ const OAUTH_ISSUER = `${SUPABASE_URL}/functions/v1/oauth-provider`;
 const PREVIEW_URL = 'https://bubble.bolt.host/';
 
 const TERMINAL_ENV_LINE = `printf 'BUBBLE_SUPABASE_URL=%s\\nBUBBLE_SUPABASE_ANON_KEY=%s\\n' '${SUPABASE_URL}' '${import.meta.env.VITE_SUPABASE_ANON_KEY ?? ''}' > ~/.bubble/bubble.env`;
-const TERMINAL_INSTALL_CMD = `mkdir -p ~/.bubble/bin && curl -fsSL ${PREVIEW_URL}terminal/bubble -o ~/.bubble/bin/bubble && chmod +x ~/.bubble/bin/bubble && ${TERMINAL_ENV_LINE} && touch ~/.zshrc ~/.bash_profile && (grep -q '$HOME/.bubble/bin' ~/.zshrc || echo 'export PATH="$HOME/.bubble/bin:$PATH"' >> ~/.zshrc) && (grep -q '$HOME/.bubble/bin' ~/.bash_profile || echo 'export PATH="$HOME/.bubble/bin:$PATH"' >> ~/.bash_profile) && printf '\\nBubble is installed. Starting sign-in...\\n\\n' && "$HOME/.bubble/bin/bubble"`;
+const TERMINAL_INSTALL_CMD = `mkdir -p ~/.bubble/bin && curl -fsSL ${PREVIEW_URL}terminal/bubble -o ~/.bubble/bin/bubble && chmod +x ~/.bubble/bin/bubble && ${TERMINAL_ENV_LINE} && touch ~/.zshrc ~/.bash_profile && (grep -qF "$HOME/.bubble/bin" ~/.zshrc || echo 'export PATH="$HOME/.bubble/bin:$PATH"' >> ~/.zshrc) && (grep -qF "$HOME/.bubble/bin" ~/.bash_profile || echo 'export PATH="$HOME/.bubble/bin:$PATH"' >> ~/.bash_profile) && export PATH="$HOME/.bubble/bin:$PATH" && printf '\\nBubble is installed. Starting sign-in...\\n\\n' && "$HOME/.bubble/bin/bubble"`;
 const TERMINAL_ACTIVATE_CMD = 'bubble';
 
 const APP_AUTHORIZE_URL = `${PREVIEW_URL}oauth/authorize`;
