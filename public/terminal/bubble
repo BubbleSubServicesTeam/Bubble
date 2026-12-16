@@ -41,10 +41,18 @@ save_session() {
 
 clear_session() { rm -f "$SESS"; }
 
+sess_field() {
+  sed -n "s/^$1='\(.*\)'$/\1/p" "$SESS" 2>/dev/null | head -n1
+}
+
 load_session() {
   [ -f "$SESS" ] || return 1
-  . "$SESS"
-  [ -n "${ACCESS:-}" ] || return 1
+  ACCESS=$(sess_field ACCESS)
+  REFRESH=$(sess_field REFRESH)
+  SAVED=$(sess_field SAVED)
+  EMAIL=$(sess_field EMAIL)
+  case "${ACCESS:-}" in eyJ*) ;; *) rm -f "$SESS"; return 1 ;; esac
+  case "${REFRESH:-}" in eyJ*) ;; *) rm -f "$SESS"; return 1 ;; esac
   return 0
 }
 
@@ -55,7 +63,8 @@ refresh_tokens() {
     -d "{\"refresh_token\":\"$REFRESH\"}") || return 1
   at=$(jsonget "$resp" access_token)
   rt=$(jsonget "$resp" refresh_token)
-  [ -n "$at" ] || return 1
+  case "$at" in eyJ*) ;; *) return 1 ;; esac
+  case "$rt" in eyJ*) ;; *) return 1 ;; esac
   save_session "$at" "$rt" "${EMAIL:-}"
   ACCESS="$at"
   REFRESH="$rt"
@@ -165,7 +174,9 @@ cmd_login() {
         at=$(jsonget "$vresp" access_token)
         rt=$(jsonget "$vresp" refresh_token)
         em=$(jsonget "$vresp" email)
-        if [ -n "$at" ]; then
+        case "$at" in eyJ*) ok=1 ;; *) ok=0 ;; esac
+        case "$rt" in eyJ*) ;; *) ok=0 ;; esac
+        if [ "$ok" -eq 1 ]; then
           save_session "$at" "$rt" "$em"
           ACCESS="$at"
           REFRESH="$rt"
