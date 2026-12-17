@@ -5,7 +5,7 @@
 - "Bubble" is a Vite + React chat/messaging app at `https://bubble.bolt.host`, expected to be polished, reliable, production-ready.
 - Core use cases: 1:1 and group chats, replies, message editing/selection, saved messages, file sharing, translation, wallpapers, notifications, availability, pins, shared docs, account/security settings, cross-device consistency.
 - Terminal CLI companion (`bubble`, bash + curl only, no installs): browser-approval device sign-in, lists chats/history/unread, sends messages visible in web/phone apps, person search, display-name updates, persisted local session, friendly empty/offline messages.
-- Install flow: one-time install command from Settings > Developer Settings downloads the app, configures it, and runs sign-in immediately. A separate "Update (if already installed)" command refreshes the app without sign-in.
+- Install flow: one-time install command from Settings > Developer Settings downloads, configures, and signs in. A separate "Update (if already installed)" command refreshes the app without sign-in.
 
 ## Brand personality & voice
 
@@ -31,16 +31,16 @@
 ## Decisions, constraints & rationale
 
 - Canonical URL `https://bubble.bolt.host`.
+- Build must use absolute asset paths: relative paths broke any nested route (e.g. `/terminal-login/CODE` rendered a blank white page because assets resolved to the wrong subfolder). Fixed by switching build to absolute paths and rebuilding — applies to all future route/page work on this host.
 - Reply excerpts stored in the message model for faithful display and sync.
 - Editing enabled for own text/code/HTML/embed messages.
 - Three-dot menu "Copy invite link" copies chat link; server-side auto-join authorization/abuse controls are NOT complete — don't present as done.
-- CLI "command not found" root cause: PATH only updated for future windows; fixed by running sign-in inside the install command; Terminal card explains the current-window caveat.
-- Sign-in sessions persist on the machine and silently refresh in the background, so users never reinstall or re-sign-in after first setup.
-- CLI sign-in flow redesigned (latest fix): terminal generates its device code locally — no server call before opening the browser, so "Contacting Bubble…" can no longer hang/fail before the sign-in page appears. Browser opens instantly with the printed link as copy-paste fallback.
-- The approval page registers the device code server-side only when the user clicks Approve; the terminal polls and signs in automatically within seconds after approval. Server side of this flow deployed.
-- If a CLI/sign-in change misbehaves, the "Update (if already installed)" command refreshes the script instantly without signing the user out.
+- CLI "command not found" fixed by running sign-in inside the install command; Terminal card explains current-window PATH caveat.
+- Sign-in sessions persist on the machine and silently refresh in the background.
+- CLI sign-in flow: terminal generates its device code locally — no server call before opening the browser; approval page registers the device code only on Approve; terminal polls and signs in automatically. Server side deployed.
+- "Update (if already installed)" command refreshes the script instantly without signing the user out.
 - Signed-out approval flow returns users to the Approve screen via the same link after sign-in.
-- Pinning: per-message option; "pin for yourself"/"pin for everyone" for docs/polls/surveys/embeds; shared pins unpinable by recipients; numbered order picker; Ctrl+Z undoes unpinning/reactions/pinning and otherwise returns to previous chat.
+- Pinning: per-message option; "pin for yourself"/"pin for everyone" for docs/polls/surveys/embeds; shared pins unpinable by recipients; numbered order picker; Ctrl+Z undoes unpinning/reactions.
 - Product rules: group wallpapers creator-only; 1:1 wallpapers either participant; silenced contacts suppress unread indicators, nudges, push; prioritized contacts elevated.
 - Very large files (PDFs, up to 20 GB) need dedicated resumable upload/storage.
 - Draft sync across devices required; local-only storage insufficient.
@@ -51,8 +51,8 @@
 
 ## Open questions & assumptions
 
-- New local-code CLI sign-in flow (instant browser open, approve-registers-code, terminal auto-sign-in) not yet verified end-to-end by the user on a real Mac.
-- End-to-end OAuth/device sign-in (consent, approve/deny, callback, silent token refresh) needs testing.
+- CLI sign-in flow (local device code, instant browser open, approve-registration, auto sign-in) not yet verified end-to-end by the user on a real Mac — the blank-page fix awaits user confirmation that the approval screen now loads.
+- End-to-end device sign-in (consent, approve/deny, callback, silent token refresh) needs testing.
 - Email reset rate-limit source, cooldown/window, and provider behavior unknown.
 - Lock-state persistence/clearing needs tests (correct credential, reload, restart, tab switching, failures).
 - Draft sync backend and conflict behavior unverified.
