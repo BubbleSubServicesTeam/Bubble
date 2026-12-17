@@ -164,7 +164,7 @@ cmd_login() {
     sleep 1
   done
   printf '\n'
-  [ -n "$resp" ] || { echo "  Could not reach Bubble. Check your internet and try again."; return; }
+  [ -n "$resp" ] || { echo "  Could not reach Bubble. Check your Wi-Fi, then run login again."; return; }
   code=$(jsonget "$resp" device_code)
   url=$(jsonget "$resp" login_url)
   if [ -z "$code" ]; then echo "  Could not start sign-in. Try again in a moment."; return; fi
@@ -177,6 +177,7 @@ cmd_login() {
   echo "  Opening Bubble sign-in in your browser..."
   open_browser "$url"
   echo "  Or open $ORIGIN/terminal-login and enter code: $code"
+  echo "  If nothing opened, copy the link above into your browser."
   echo ""
   printf "  Waiting for approval"
   i=0
