@@ -11,6 +11,9 @@ PEOPLE="$DIR/people"
 CURR="$DIR/current"
 ENVF="$DIR/bubble.env"
 TIMEOUT=15
+CR=$(printf '\r')
+
+trap 'printf "\033[?25h" 2>/dev/null' EXIT
 
 [ -f "$ENVF" ] && . "$ENVF"
 API="${BUBBLE_SUPABASE_URL:-}"
@@ -119,7 +122,7 @@ choose_login() {
     first=0
 
     IFS= read -r -s -n 1 key
-    if [ -z "$key" ]; then
+    if [ -z "$key" ] || [ "$key" = "$CR" ]; then
       break
     fi
     if [ "$key" = $'\033' ]; then
@@ -150,11 +153,21 @@ open_browser() {
 cmd_login() {
   choose_login || { echo "Sign-in cancelled."; return; }
 
-  resp=$(curl -sS --max-time "$TIMEOUT" -X POST "$API/functions/v1/terminal-auth" \
-    -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"action":"start"}') || { echo "Could not reach Bubble. Check your internet."; return; }
+  printf '  Contacting Bubble...'
+  resp=""
+  try=0
+  while [ $try -lt 3 ]; do
+    resp=$(curl -sS --connect-timeout 5 --max-time 15 -X POST "$API/functions/v1/terminal-auth" \
+      -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"action":"start"}' 2>/dev/null) && [ -n "$resp" ] && break
+    try=$((try+1))
+    printf ' .'
+    sleep 1
+  done
+  printf '\n'
+  [ -n "$resp" ] || { echo "  Could not reach Bubble. Check your internet and try again."; return; }
   code=$(jsonget "$resp" device_code)
   url=$(jsonget "$resp" login_url)
-  if [ -z "$code" ]; then echo "Could not start sign-in. Try again."; return; fi
+  if [ -z "$code" ]; then echo "  Could not start sign-in. Try again in a moment."; return; fi
 
   echo ""
   echo "  Sign in to Bubble in your browser:"
@@ -168,7 +181,7 @@ cmd_login() {
   printf "  Waiting for approval"
   i=0
   while [ $i -lt 200 ]; do
-    resp=$(curl -sS --max-time "$TIMEOUT" "$API/functions/v1/terminal-auth?device_code=$code" -H "apikey: $KEY") || { sleep 3; i=$((i+1)); continue; }
+    resp=$(curl -sS --connect-timeout 5 --max-time 15 "$API/functions/v1/terminal-auth?device_code=$code" -H "apikey: $KEY" 2>/dev/null) || { sleep 3; i=$((i+1)); continue; }
     st=$(jsonget "$resp" status)
     case "$st" in
       approved)
