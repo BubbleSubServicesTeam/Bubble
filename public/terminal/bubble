@@ -153,21 +153,15 @@ open_browser() {
 cmd_login() {
   choose_login || { echo "Sign-in cancelled."; return; }
 
-  printf '  Contacting Bubble...'
-  resp=""
-  try=0
-  while [ $try -lt 3 ]; do
-    resp=$(curl -sS --connect-timeout 5 --max-time 15 -X POST "$API/functions/v1/terminal-auth" \
-      -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"action":"start"}' 2>/dev/null) && [ -n "$resp" ] && break
-    try=$((try+1))
-    printf ' .'
-    sleep 1
+  # Generate the device code locally — no server round-trip before the
+  # browser opens, so sign-in starts instantly even on a slow first hop.
+  local alphabet="ABCDEFGHJKMNPQRSTUVWXYZ23456789" code="" i
+  for _ in 1 2 3 4 5 6 7 8; do
+    i=$((RANDOM % 32))
+    code="$code${alphabet:$i:1}"
   done
-  printf '\n'
-  [ -n "$resp" ] || { echo "  Could not reach Bubble. Check your Wi-Fi, then run login again."; return; }
-  code=$(jsonget "$resp" device_code)
-  url=$(jsonget "$resp" login_url)
-  if [ -z "$code" ]; then echo "  Could not start sign-in. Try again in a moment."; return; fi
+  code="${code:0:4}-${code:4}"
+  url="$ORIGIN/terminal-login/$code"
 
   echo ""
   echo "  Sign in to Bubble in your browser:"
@@ -176,13 +170,12 @@ cmd_login() {
   echo ""
   echo "  Opening Bubble sign-in in your browser..."
   open_browser "$url"
-  echo "  Or open $ORIGIN/terminal-login and enter code: $code"
   echo "  If nothing opened, copy the link above into your browser."
   echo ""
   printf "  Waiting for approval"
   i=0
   while [ $i -lt 200 ]; do
-    resp=$(curl -sS --connect-timeout 5 --max-time 15 "$API/functions/v1/terminal-auth?device_code=$code" -H "apikey: $KEY" 2>/dev/null) || { sleep 3; i=$((i+1)); continue; }
+    resp=$(curl -sS --connect-timeout 8 --max-time 20 "$API/functions/v1/terminal-auth?device_code=$code" -H "apikey: $KEY" 2>/dev/null) || { sleep 3; i=$((i+1)); continue; }
     st=$(jsonget "$resp" status)
     case "$st" in
       approved)

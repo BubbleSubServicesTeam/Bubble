@@ -36,7 +36,9 @@
 - Three-dot menu "Copy invite link" copies chat link; server-side auto-join authorization/abuse controls are NOT complete — don't present as done.
 - CLI "command not found" root cause: PATH only updated for future windows; fixed by running sign-in inside the install command; Terminal card explains the current-window caveat.
 - Sign-in sessions persist on the machine and silently refresh in the background, so users never reinstall or re-sign-in after first setup.
-- "Contacting Bubble" hang was the browser not visibly opening, not the service; fix = always print the link with copy-paste fallback.
+- CLI sign-in flow redesigned (latest fix): terminal generates its device code locally — no server call before opening the browser, so "Contacting Bubble…" can no longer hang/fail before the sign-in page appears. Browser opens instantly with the printed link as copy-paste fallback.
+- The approval page registers the device code server-side only when the user clicks Approve; the terminal polls and signs in automatically within seconds after approval. Server side of this flow deployed.
+- If a CLI/sign-in change misbehaves, the "Update (if already installed)" command refreshes the script instantly without signing the user out.
 - Signed-out approval flow returns users to the Approve screen via the same link after sign-in.
 - Pinning: per-message option; "pin for yourself"/"pin for everyone" for docs/polls/surveys/embeds; shared pins unpinable by recipients; numbered order picker; Ctrl+Z undoes unpinning/reactions/pinning and otherwise returns to previous chat.
 - Product rules: group wallpapers creator-only; 1:1 wallpapers either participant; silenced contacts suppress unread indicators, nudges, push; prioritized contacts elevated.
@@ -49,7 +51,7 @@
 
 ## Open questions & assumptions
 
-- CLI install/sign-in and Update-command flows not yet verified end-to-end on a real Mac.
+- New local-code CLI sign-in flow (instant browser open, approve-registers-code, terminal auto-sign-in) not yet verified end-to-end by the user on a real Mac.
 - End-to-end OAuth/device sign-in (consent, approve/deny, callback, silent token refresh) needs testing.
 - Email reset rate-limit source, cooldown/window, and provider behavior unknown.
 - Lock-state persistence/clearing needs tests (correct credential, reload, restart, tab switching, failures).

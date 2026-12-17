@@ -67,15 +67,32 @@ export default async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
 
     // ---- Web approval: GET /terminal-auth?device_code=...&approve=1|0 ----
+    // If the code does not exist yet (new flow: the terminal invents it locally),
+    // register it first so the Approve click always lands.
+    const ensureRow = async (code: string) => {
+      const { data: existing } = await admin
+        .from("terminal_auth_codes")
+        .select("device_code")
+        .eq("device_code", code)
+        .maybeSingle();
+      if (!existing) {
+        await admin.from("terminal_auth_codes").insert({
+          device_code: code,
+          status: "pending",
+          expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        });
+      }
+    };
+
     const deviceCode = url.searchParams.get("device_code");
     if (req.method === "GET" && deviceCode) {
+      if (url.searchParams.get("approve") !== null) await ensureRow(deviceCode);
       const { data: row, error: rowError } = await admin
         .from("terminal_auth_codes")
         .select("*")
         .eq("device_code", deviceCode)
         .maybeSingle();
       if (rowError || !row) return json({ error: "Unknown device code" }, 404);
-
       if (new Date(row.expires_at).getTime() < Date.now()) {
         await admin.from("terminal_auth_codes").update({ status: "denied" }).eq("device_code", deviceCode);
         return json({ status: "expired" });
