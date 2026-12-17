@@ -127,16 +127,24 @@ export default async (req: Request): Promise<Response> => {
       if (row.status === "denied") return json({ status: "denied" });
       if (row.status === "claimed") return json({ status: "expired" });
 
-      // approved: hand back a one-time magic-link token_hash, mark claimed
+      // approved: hand back a one-time magic-link token_hash, mark claimed.
+      // If the session cannot be issued, deny the code so the terminal stops
+      // waiting and reports the failure instead of polling forever.
       const { data: userRecord, error: userError } = await admin.auth.admin.getUserById(row.user_id);
       const email = userRecord?.user?.email;
-      if (userError || !email) return json({ error: "Account not found" }, 404);
+      if (userError || !email) {
+        await admin.from("terminal_auth_codes").update({ status: "denied" }).eq("device_code", deviceCode);
+        return json({ status: "expired" });
+      }
 
       const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
         type: "magiclink",
         email,
       });
-      if (linkError || !linkData?.properties?.action_link) return json({ error: "Could not create session" }, 500);
+      if (linkError || !linkData?.properties?.action_link) {
+        await admin.from("terminal_auth_codes").update({ status: "denied" }).eq("device_code", deviceCode);
+        return json({ status: "expired" });
+      }
 
       const linkUrl = new URL(linkData.properties.action_link);
       const tokenHash = linkUrl.searchParams.get("token_hash") || linkUrl.searchParams.get("token");
