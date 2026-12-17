@@ -97,7 +97,7 @@ function NativeKeyboardToggle({ useNative, onToggle }: { useNative: boolean; onT
   );
 }
 
-export default function AuthPage({ initialScreen = 'signin' }: { initialScreen?: 'signin' | 'signup' | 'forgot' }) {
+export default function AuthPage({ initialScreen = 'signin', notice }: { initialScreen?: 'signin' | 'signup' | 'forgot'; notice?: string }) {
   const { signIn, signUp, sendPasswordReset } = useAuth();
   const { resolvedTheme } = useTheme();
   const [screen, setScreen] = useState<Screen>(initialScreen);
@@ -321,6 +321,11 @@ export default function AuthPage({ initialScreen = 'signin' }: { initialScreen?:
         </div>
 
         <div className="bg-white dark:bg-white/[0.03] backdrop-blur-2xl border border-slate-200 dark:border-white/[0.07] rounded-3xl shadow-2xl overflow-y-auto scrollbar-thin" style={{ maxHeight: 'calc(100dvh - var(--kbd-h, 0px) - 12rem)' }}>
+          {notice && (
+            <div className="px-7 pt-5">
+              <div className="rounded-xl border border-sky-500/25 bg-sky-500/[0.08] px-4 py-3 text-[12px] leading-relaxed text-sky-700 dark:text-sky-300">{notice}</div>
+            </div>
+          )}
 
           {/* ──── SIGN IN ──── */}
           {screen === 'signin' && (

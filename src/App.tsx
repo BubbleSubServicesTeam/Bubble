@@ -162,7 +162,14 @@ function AppInner() {
   // land back here because the URL keeps the device code.
   if (path.startsWith('/terminal-login/')) {
     const deviceCode = decodeURIComponent(path.split('/')[2] ?? '');
-    if (!user) return <AuthPage initialScreen="signin" />;
+    if (!user) {
+      return (
+        <AuthPage
+          initialScreen="signin"
+          notice="Sign in first, then Bubble will bring you back here to approve this computer."
+        />
+      );
+    }
     if (!profile) return <LoadingScreen />;
     return (
       <ActiveTabGuard userId={user.id}>
