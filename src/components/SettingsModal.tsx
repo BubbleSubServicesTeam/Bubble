@@ -30,7 +30,7 @@ import { getBiometricCapability, enrollFingerprintWithPattern, listFingerprints,
 import { listDeviceSessions, deleteDeviceSession, type DeviceSession } from '../lib/deviceSessions';
 import { getCustomDeviceName, setCustomDeviceName } from '../lib/location';
 import BubbleLoader from './BubbleLoader';
-import { comboFromEvent, comboToLabel, comboMatches, getStoredHotkey, storeHotkey, type HotkeyKind } from '../lib/hotkeys';
+import { comboFromEvent, comboToLabel, comboMatches, eventToLiveLabel, getStoredHotkey, storeHotkey, type HotkeyKind } from '../lib/hotkeys';
 import { BubbleKey } from './BubbleKey';
 import { bubbleToast } from './BubblePopups';
 import type { SettingsSub, SettingsTab } from '../lib/routes';
@@ -68,6 +68,7 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
   // Emergency shortcut recording (Security tab). Captures the next key combo
   // pressed anywhere and saves it for the chosen action on this device.
   const [recordingHotkey, setRecordingHotkey] = useState<HotkeyRecording>(null);
+  const [liveCombo, setLiveCombo] = useState('');
   const [hotkeyRefresh, setHotkeyRefresh] = useState(0);
   const otherHotkeyRef = useRef<(() => HotkeyKind) | null>(null);
   otherHotkeyRef.current = () => (recordingHotkey === 'lock' ? 'logout' : 'lock');
@@ -75,7 +76,8 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
     if (!recordingHotkey || !user) return;
     const recording = recordingHotkey;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setRecordingHotkey(null); e.preventDefault(); return; }
+      setLiveCombo(eventToLiveLabel(e));
+      if (e.key === 'Escape') { setRecordingHotkey(null); setLiveCombo(''); e.preventDefault(); return; }
       const combo = comboFromEvent(e);
       if (!combo) return; // Ignore bare keys and standalone modifier presses.
       e.preventDefault();
@@ -87,6 +89,7 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
       }
       storeHotkey(user.id, recording, combo);
       setRecordingHotkey(null);
+      setLiveCombo('');
       setHotkeyRefresh(n => n + 1);
     };
     // Capture phase so the combo wins over other listeners while recording.
@@ -1633,7 +1636,6 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
           {tab === 'security' && (
             <div className="p-6 space-y-4">
               <SelfSuspensionSection />
-              <FailedAttemptsList />
               {/* Lock Method — tab-style switcher like auth page */}
               <div>
                 <h3 className="text-slate-900 dark:text-white font-semibold text-[15px] mb-1">Lock Method</h3>
@@ -1861,7 +1863,7 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
                           }`}>
                           <span className="text-left">
                             {item.label}
-                            <span className="block text-[11px] font-normal opacity-70">{recording ? 'Press any key combination…' : item.desc}</span>
+                            <span className="block text-[11px] font-normal opacity-70">{recording ? (liveCombo || 'Press any key combination…') : item.desc}</span>
                           </span>
                           <span className="flex items-center gap-1.5 flex-shrink-0">
                             {stored && !recording && (
@@ -1884,7 +1886,7 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
                   })}
                 </div>
                 {recordingHotkey && (
-                  <p className="text-[11px] text-sky-500 mt-2">Tip: use a combo with a modifier key, like Alt + Space or Ctrl + Shift + L.</p>
+                  <p className="text-[11px] text-sky-500 mt-2">Tip: finish with a modifier key, like Alt + Space or Ctrl + Shift + L. Press Esc to cancel.</p>
                 )}
               </div>
               <div className="bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.06] rounded-2xl p-4">
@@ -1946,6 +1948,7 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
               <LocationPrivacySettings />
               <TrustedPeopleSettings />
               <NotificationPrivacySettings />
+              <FailedAttemptsList />
             </div>
           )}
 

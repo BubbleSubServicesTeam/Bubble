@@ -35,6 +35,21 @@ export function comboFromEvent(e: KeyboardEvent): string | null {
   return parts.join('+');
 }
 
+// Live label shown while a shortcut is being recorded — includes standalone
+// modifier presses, so the user sees every key as they press it.
+export function eventToLiveLabel(e: KeyboardEvent): string {
+  const parts: string[] = [];
+  if (e.ctrlKey) parts.push('Ctrl');
+  if (e.altKey) parts.push('Opt');
+  if (e.shiftKey) parts.push('Shift');
+  if (e.metaKey) parts.push('⌘');
+  if (!['Control', 'Alt', 'Shift', 'Meta', 'CapsLock'].includes(e.key)) {
+    const named = keyLabel(e.key);
+    if (!parts.includes(named)) parts.push(named);
+  }
+  return parts.join(' + ');
+}
+
 export function comboToLabel(combo: string): string {
   return combo.split('+').map(p => (p === 'Cmd' ? '⌘' : p === 'Ctrl' ? 'Ctrl' : p === 'Alt' ? 'Opt' : p)).join(' + ');
 }

@@ -13,7 +13,10 @@ ENVF="$DIR/bubble.env"
 TIMEOUT=15
 CR=$(printf '\r')
 
-trap 'printf "\033[?25h" 2>/dev/null' EXIT
+# Restore the cursor and, critically, terminal echo: the hidden-keypress menus
+# turn echo off, and an interrupted read (Ctrl+C) would otherwise leave every
+# later keystroke invisible.
+trap 'printf "\033[?25h" 2>/dev/null; stty echo 2>/dev/null' EXIT INT TERM
 
 [ -f "$ENVF" ] && . "$ENVF"
 API="${BUBBLE_SUPABASE_URL:-}"
@@ -147,7 +150,10 @@ choose_again() {
   printf "  Press Return to try again, or n to quit: "
   local key
   IFS= read -r -s -n 1 key
-  [ -z "$key" ] || [ "$key" = "$CR" ] || [ "$key" = "y" ] || [ "$key" = "Y" ]
+  case "$key" in
+    ""|"$CR"|y|Y) printf 'y\n'; return 0 ;;
+    *) printf 'n\n'; return 1 ;;
+  esac
 }
 
 open_browser() {

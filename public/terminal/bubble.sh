@@ -13,7 +13,10 @@ ENVF="$DIR/bubble.env"
 TIMEOUT=15
 CR=$(printf '\r')
 
-trap 'printf "\033[?25h" 2>/dev/null' EXIT
+# Restore the cursor and, critically, terminal echo: the hidden-keypress menus
+# turn echo off, and an interrupted read (Ctrl+C) would otherwise leave every
+# later keystroke invisible.
+trap 'printf "\033[?25h" 2>/dev/null; stty echo 2>/dev/null' EXIT INT TERM
 
 [ -f "$ENVF" ] && . "$ENVF"
 API="${BUBBLE_SUPABASE_URL:-}"
@@ -142,6 +145,17 @@ choose_login() {
   [ "$selected" -eq 0 ]
 }
 
+choose_again() {
+  [ -t 0 ] || return 0
+  printf "  Press Return to try again, or n to quit: "
+  local key
+  IFS= read -r -s -n 1 key
+  case "$key" in
+    ""|"$CR"|y|Y) printf 'y\n'; return 0 ;;
+    *) printf 'n\n'; return 1 ;;
+  esac
+}
+
 open_browser() {
   if command -v open >/dev/null 2>&1; then
     open "$1" >/dev/null 2>&1 || true
@@ -150,11 +164,11 @@ open_browser() {
   fi
 }
 
-cmd_login() {
-  choose_login || { echo "Sign-in cancelled."; return; }
+login_attempt() {
+  choose_login || return 2
 
-  # Generate the device code locally — no server round-trip before the
-  # browser opens, so sign-in starts instantly even on a slow first hop.
+  # The code is generated locally — no server round-trip before the browser
+  # opens, so sign-in starts instantly even on a slow first hop.
   local alphabet="ABCDEFGHJKMNPQRSTUVWXYZ23456789" code="" i
   for _ in 1 2 3 4 5 6 7 8; do
     i=$((RANDOM % 32))
@@ -172,10 +186,18 @@ cmd_login() {
   open_browser "$url"
   echo "  If nothing opened, copy the link above into your browser."
   echo ""
+  echo "  Approve in the browser after signing in."
   printf "  Waiting for approval"
   i=0
+  fails=0
   while [ $i -lt 200 ]; do
-    resp=$(curl -sS --connect-timeout 8 --max-time 20 "$API/functions/v1/terminal-auth?device_code=$code" -H "apikey: $KEY" 2>/dev/null) || { sleep 3; i=$((i+1)); continue; }
+    resp=$(curl -sS --connect-timeout 8 --max-time 20 "$API/functions/v1/terminal-auth?device_code=$code" -H "apikey: $KEY" 2>/dev/null)
+    if [ $? -ne 0 ] || [ -z "$resp" ]; then
+      fails=$((fails+1))
+      if [ "$fails" -eq 5 ]; then printf "\n  Having trouble reaching Bubble. Still trying...\n  Waiting for approval"; fi
+      sleep 3; i=$((i+1)); continue
+    fi
+    fails=0
     st=$(jsonget "$resp" status)
     case "$st" in
       approved)
@@ -195,20 +217,20 @@ cmd_login() {
           REFRESH="$rt"
           EMAIL="$em"
           echo "  Signed in as ${em:-your Bubble account}. Type help for commands."
-        else
-          echo "  Sign-in failed. Run login again."
+          return 0
         fi
-        return
+        echo "  Sorry, it did not work. Want to try again?"
+        return 1
         ;;
       denied)
         echo ""
-        echo "  Sign-in was denied."
-        return
+        echo "  Sorry, it did not work. Want to try again?"
+        return 1
         ;;
       expired)
         echo ""
-        echo "  Code expired. Run login again."
-        return
+        echo "  That code timed out. Want to try again?"
+        return 1
         ;;
       *)
         sleep 3
@@ -218,7 +240,18 @@ cmd_login() {
     esac
   done
   echo ""
-  echo "  Timed out. Run login again."
+  echo "  Sorry, it did not work. Want to try again?"
+  return 1
+}
+
+cmd_login() {
+  while true; do
+    login_attempt
+    rc=$?
+    [ "$rc" -eq 0 ] && return
+    [ "$rc" -eq 2 ] && return
+    if ! choose_again; then echo "  Okay. You can sign in later by typing: login"; return; fi
+  done
 }
 
 cmd_whoami() {
