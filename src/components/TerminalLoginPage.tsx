@@ -19,14 +19,34 @@ export default function TerminalLoginPage({ deviceCode }: { deviceCode: string }
     setStatus(approve ? 'approving' : 'denying');
     setError('');
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      // Refresh the session token first — a stale token was making Approve
+      // requests fail even though the user is clearly signed in.
+      let { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        const { data: { session: refreshed } } = await supabase.auth.refreshSession();
+        session = refreshed;
+      }
       if (!session) throw new Error('no session');
-      const res = await fetch(`${FUNCTION_URL}?device_code=${encodeURIComponent(deviceCode)}&approve=${approve ? '1' : '0'}`, {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      const body: unknown = await res.json().catch(() => null);
-      if (!res.ok || (body as { error?: string } | null)?.error) {
-        throw new Error((body as { error?: string } | null)?.error ?? 'failed');
+
+      const call = async () => {
+        const res = await fetch(`${FUNCTION_URL}?device_code=${encodeURIComponent(deviceCode)}&approve=${approve ? '1' : '0'}`, {
+          headers: { Authorization: `Bearer ${session!.access_token}` },
+        });
+        const body: unknown = await res.json().catch(() => null);
+        return { res, body: body as { error?: string } | null };
+      };
+
+      let { res, body } = await call();
+      // One automatic retry: refresh the token and try again before erroring.
+      if (!res.ok || body?.error) {
+        const { data: { session: fresh } } = await supabase.auth.refreshSession();
+        if (fresh) {
+          session = fresh;
+          ({ res, body } = await call());
+        }
+      }
+      if (!res.ok || body?.error) {
+        throw new Error(body?.error ?? 'failed');
       }
       setStatus(approve ? 'approved' : 'denied');
     } catch (err) {

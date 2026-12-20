@@ -190,12 +190,12 @@ login_attempt() {
   printf "  Waiting for approval"
   i=0
   fails=0
-  while [ $i -lt 200 ]; do
+  while [ $i -lt 300 ]; do
     resp=$(curl -sS --connect-timeout 8 --max-time 20 "$API/functions/v1/terminal-auth?device_code=$code" -H "apikey: $KEY" 2>/dev/null)
     if [ $? -ne 0 ] || [ -z "$resp" ]; then
       fails=$((fails+1))
       if [ "$fails" -eq 5 ]; then printf "\n  Having trouble reaching Bubble. Still trying...\n  Waiting for approval"; fi
-      sleep 3; i=$((i+1)); continue
+      sleep 2; i=$((i+1)); continue
     fi
     fails=0
     st=$(jsonget "$resp" status)
@@ -205,12 +205,17 @@ login_attempt() {
         hash=$(jsonget "$resp" token_hash)
         typ=$(jsonget "$resp" type)
         [ -n "$typ" ] || typ=magiclink
-        vresp=$(curl -sS --max-time "$TIMEOUT" -X POST "$API/auth/v1/verify" \
-          -H "apikey: $KEY" -H "Content-Type: application/json" \
-          -d "{\"type\":\"$typ\",\"token_hash\":\"$hash\"}")
-        at=$(jsonget "$vresp" access_token)
-        rt=$(jsonget "$vresp" refresh_token)
-        em=$(jsonget "$vresp" email)
+        at=""; rt=""; em=""
+        # Two attempts: a one-time token can race, so retry once before giving up.
+        for _ in 1 2; do
+          vresp=$(curl -sS --max-time "$TIMEOUT" -X POST "$API/auth/v1/verify" \
+            -H "apikey: $KEY" -H "Content-Type: application/json" \
+            -d "{\"type\":\"$typ\",\"token_hash\":\"$hash\"}")
+          at=$(jsonget "$vresp" access_token)
+          rt=$(jsonget "$vresp" refresh_token)
+          em=$(jsonget "$vresp" email)
+          valid_jwt_pair "$at" "$rt" && break
+        done
         if valid_jwt_pair "$at" "$rt"; then
           save_session "$at" "$rt" "$em"
           ACCESS="$at"
@@ -233,7 +238,7 @@ login_attempt() {
         return 1
         ;;
       *)
-        sleep 3
+        sleep 2
         i=$((i+1))
         printf "."
         ;;
