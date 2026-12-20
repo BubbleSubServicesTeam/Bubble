@@ -211,11 +211,13 @@ export default function KeyboardPassword({ label, value, onChange, placeholder, 
   function handleKey(key: string) {
     let k = key;
     if (shift || capsLock) k = k.toUpperCase();
+    if (isEmail) k = k.toLowerCase();
     if (shift) setShift(false);
     setActiveKey(k);
     setTimeout(() => setActiveKey(null), 120);
     insertAtCursor(k);
   }
+
 
   function handleBackspace(highlight = true) {
     if (highlight) {
@@ -289,6 +291,7 @@ export default function KeyboardPassword({ label, value, onChange, placeholder, 
       e.preventDefault();
       let k = e.key;
       if (shift || capsLock) k = k.toUpperCase();
+      if (isEmail) k = k.toLowerCase();
       if (shift) setShift(false);
       insertAtCursor(k);
     }
@@ -386,6 +389,9 @@ export default function KeyboardPassword({ label, value, onChange, placeholder, 
   }
 
   function handleKeyPointerMove(e: React.PointerEvent<HTMLButtonElement>, k: string) {
+    // Swipe-to-alternate-character is a composer feature; on plain fields like
+    // email and password a small downward drag must never type a digit.
+    if (!composer) return;
     const start = swipeStartRef.current;
     const digit = SWIPE_DIGITS[k];
     if (!start || start.key !== k || !digit) return;

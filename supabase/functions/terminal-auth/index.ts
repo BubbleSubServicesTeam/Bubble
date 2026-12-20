@@ -76,11 +76,12 @@ export default async (req: Request): Promise<Response> => {
         .eq("device_code", code)
         .maybeSingle();
       if (!existing) {
-        await admin.from("terminal_auth_codes").insert({
+        // A duplicate-insert race is fine — the row existing is all that matters.
+        await admin.from("terminal_auth_codes").upsert({
           device_code: code,
           status: "pending",
           expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-        });
+        }, { onConflict: "device_code", ignoreDuplicates: true });
       }
     };
 
