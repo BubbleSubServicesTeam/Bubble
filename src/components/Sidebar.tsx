@@ -4,8 +4,9 @@ import { useAuth } from '../lib/auth';
 import { useTheme, getLogoUrl } from '../lib/theme';
 import { useAppLang } from '../lib/i18n';
 import Avatar from './Avatar';
-import { Plus, Search, Settings, LogOut, MessageCircle, Trash2, Smile, Camera, X, AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ArrowUpDown } from 'lucide-react';
+import { Plus, Search, Settings, LogOut, MessageCircle, Trash2, Smile, Camera, X, AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ArrowUpDown, Flag } from 'lucide-react';
 import BubbleLoader from './BubbleLoader';
+import FeedbackModal from './FeedbackModal';
 import { ContactPriorityMap, conversationPriority, priorityRank } from '../lib/contactPriority';
 
 type Props = {
@@ -18,6 +19,7 @@ type Props = {
   onGifStudio: () => void;
   onOpenDiscover: () => void;
   onSettings: () => void;
+  onFeedback: () => void;
   onOpenPeopleDrawer?: () => void;
   showTrash?: boolean;
   onToggleTrash?: () => void;
@@ -26,8 +28,9 @@ type Props = {
   onToggleFaceFilters?: () => void;
 };
 
-export default function Sidebar({ conversations, contactPriorities, loading, selectedId, onSelect, onNewChat, onGifStudio, onOpenDiscover, onSettings, onOpenPeopleDrawer, showTrash, onToggleTrash, onOpenFaceFilters, showFaceFilters, onToggleFaceFilters }: Props) {
+export default function Sidebar({ conversations, contactPriorities, loading, selectedId, onSelect, onNewChat, onGifStudio, onOpenDiscover, onSettings, onFeedback, onOpenPeopleDrawer, showTrash, onToggleTrash, onOpenFaceFilters, showFaceFilters, onToggleFaceFilters }: Props) {
   const { profile, user, signOut } = useAuth();
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const { theme, resolvedTheme } = useTheme();
   const { t } = useAppLang();
   const [search, setSearch] = useState('');
@@ -392,6 +395,13 @@ export default function Sidebar({ conversations, contactPriorities, loading, sel
           <Settings size={14} />
         </button>
         <button
+          onClick={() => setFeedbackOpen(true)}
+          title="Send feedback"
+          className="relative w-8 h-8 rounded-xl flex items-center justify-center transition-all text-slate-300 hover:bg-white/10 hover:text-white"
+        >
+          <Flag size={14} />
+        </button>
+        <button
           onClick={signOut}
           title="Sign out"
           className="relative w-8 h-8 rounded-xl flex items-center justify-center transition-all text-slate-300 hover:bg-red-500/20 hover:text-red-300"
@@ -399,6 +409,7 @@ export default function Sidebar({ conversations, contactPriorities, loading, sel
           <LogOut size={14} />
         </button>
       </div>
+      {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
     </div>
   );
 }
