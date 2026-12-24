@@ -13,6 +13,7 @@ import SettingsModal from './components/SettingsModal';
 import PeopleDrawer from './components/PeopleDrawer';
 import FaceFilterModal from './components/FaceFilterModal';
 import WhatsAppClaimBanner from './components/WhatsAppClaimBanner';
+import TourHost from './components/TourHost';
 import { ROUTES, parseAppRoute, currentPath } from './lib/routes';
 import { MessageCircle, StickyNote, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useMessageKeyboard, useBubbleKeyboardHeight } from './lib/messageKeyboard';
@@ -666,6 +667,7 @@ export default function ChatApp() {
       {showFaceFilters && (
         <FaceFilterModal onClose={closeOverlay} />
       )}
+      <TourHost />
     </div>
   );
 }

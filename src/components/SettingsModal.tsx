@@ -20,6 +20,7 @@ import WhatsAppImportCard from './WhatsAppImportCard';
 import FailedAttemptsList from './FailedAttemptsList';
 import SelfSuspensionSection from './SelfSuspensionSection';
 import NotificationPrivacySettings from './NotificationPrivacySettings';
+import TourBuilderTab from './TourBuilderTab';
 import {
   X, Check, Camera, AlertTriangle,
   ArrowLeft, Eye, EyeOff, Mail, Trash2, User, Shield, Sun, Moon, Palette, DollarSign, Lock, Delete, Globe, ChevronDown, Ban,
@@ -1197,6 +1198,13 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
             <Code2 size={15} /> Developer
           </button>
           {profile?.is_admin && (
+            <button onClick={() => selectTab('build')}
+              className={`flex flex-col items-center gap-1 py-2 rounded-xl text-[11px] font-medium transition-all ${
+                tab === 'build' ? 'bg-sky-500/10 text-sky-500 dark:text-sky-400' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.04]'}`}>
+              <Wand2 size={15} /> Build
+            </button>
+          )}
+          {profile?.is_admin && (
             <button onClick={() => selectTab('admin')}
               className={`flex flex-col items-center gap-1 py-2 rounded-xl text-[11px] font-medium transition-all ${
                 tab === 'admin' ? 'bg-sky-500/10 text-sky-500 dark:text-sky-400' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.04]'}`}>
@@ -1998,6 +2006,7 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
           {tab === 'paypal' && user && <PayPalTab userId={user.id} />}
 
           {tab === 'developer' && user && <DeveloperSettings userId={user.id} />}
+          {tab === 'build' && profile?.is_admin && <TourBuilderTab />}
           {tab === 'admin' && profile?.is_admin && user && <AdminPanel currentUserId={user.id} />}
 
           {tab === 'language' && (

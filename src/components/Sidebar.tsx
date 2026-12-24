@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth';
 import { useTheme, getLogoUrl } from '../lib/theme';
 import { useAppLang } from '../lib/i18n';
 import Avatar from './Avatar';
-import { Plus, Search, Settings, LogOut, MessageCircle, Trash2, Smile, Camera, X, AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ArrowUpDown, Flag } from 'lucide-react';
+import { Plus, Search, Settings, LogOut, MessageCircle, Trash2, Smile, Camera, X, AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ArrowUpDown, Flag, Sparkles } from 'lucide-react';
 import BubbleLoader from './BubbleLoader';
 import FeedbackModal from './FeedbackModal';
 import { ContactPriorityMap, conversationPriority, priorityRank } from '../lib/contactPriority';
@@ -28,7 +28,7 @@ type Props = {
   onToggleFaceFilters?: () => void;
 };
 
-export default function Sidebar({ conversations, contactPriorities, loading, selectedId, onSelect, onNewChat, onGifStudio, onOpenDiscover, onSettings, onFeedback, onOpenPeopleDrawer, showTrash, onToggleTrash, onOpenFaceFilters, showFaceFilters, onToggleFaceFilters }: Props) {
+export default function Sidebar({ conversations, contactPriorities, loading, selectedId, onSelect, onNewChat, onGifStudio, onOpenDiscover, onSettings, onOpenPeopleDrawer, showTrash, onToggleTrash, onOpenFaceFilters, showFaceFilters, onToggleFaceFilters }: Props) {
   const { profile, user, signOut } = useAuth();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const { theme, resolvedTheme } = useTheme();
@@ -225,9 +225,16 @@ export default function Sidebar({ conversations, contactPriorities, loading, sel
           </IconBtn>
 
           <IconBtn onClick={onGifStudio} title="GIF Studio"><Smile size={15} /></IconBtn>
+          <IconBtn
+            onClick={() => window.dispatchEvent(new CustomEvent('bubble-open-tour-picker'))}
+            title="Demos"
+          >
+            <Sparkles size={15} />
+          </IconBtn>
           <IconBtn onClick={onToggleTrash} title="Trash"><Trash2 size={15} danger={showTrash} /></IconBtn>
           <button
             onClick={onNewChat}
+            data-tour="new-chat-button"
             className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-500 hover:bg-blue-400 transition-all text-white shadow-lg shadow-blue-500/30 ml-1"
             title="New Chat"
           >
@@ -242,6 +249,7 @@ export default function Sidebar({ conversations, contactPriorities, loading, sel
           <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none" />
           <input
             type="text"
+            data-tour="search-box"
             placeholder={t('search')}
             value={search}
             onChange={e => setSearch(e.target.value)}
@@ -390,6 +398,7 @@ export default function Sidebar({ conversations, contactPriorities, loading, sel
         <button
           onClick={onSettings}
           title="Settings"
+          data-tour="settings-button"
           className="relative w-8 h-8 rounded-xl flex items-center justify-center transition-all text-slate-300 hover:bg-white/10 hover:text-white"
         >
           <Settings size={14} />
@@ -397,6 +406,7 @@ export default function Sidebar({ conversations, contactPriorities, loading, sel
         <button
           onClick={() => setFeedbackOpen(true)}
           title="Send feedback"
+          data-tour="feedback-button"
           className="relative w-8 h-8 rounded-xl flex items-center justify-center transition-all text-slate-300 hover:bg-white/10 hover:text-white"
         >
           <Flag size={14} />
