@@ -126,7 +126,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/70 p-5 backdrop-blur-md">
           <div className="w-full max-w-sm rounded-[28px] border border-slate-200 bg-white p-7 text-center shadow-2xl dark:border-white/10 dark:bg-slate-900">
             <img src={getLogoUrl(resolvedTheme)} alt="Bubble" className="mx-auto mb-5 h-24 w-24 rounded-3xl object-cover shadow-xl" />
-            <h1 className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white">Choose your Bubble theme</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white">Choose a theme for your Bubble</h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">You can change this anytime in Settings.</p>
             <div className="mt-6 grid grid-cols-3 gap-2">
               {([

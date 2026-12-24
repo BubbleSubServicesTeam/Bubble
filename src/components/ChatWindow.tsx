@@ -338,6 +338,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     }, TYPING_IDLE_MS);
   }
   const scrollRef = useRef<HTMLDivElement>(null);
+  const lastScrollTopRef = useRef(0);
   const initialPositionKeyRef = useRef<string | null>(null);
   const audioRefs = useRef<Record<string, HTMLAudioElement>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1046,12 +1047,39 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     }
   }
 
+  // Remember this conversation's scroll position before the window unmounts
+  // (e.g. when the PIN lock screen replaces the app), so unlocking returns the
+  // user to exactly where they were instead of jumping to the bottom.
+  useEffect(() => {
+    return () => {
+      const key = `bubble-scroll-${conversation.id}`;
+      const top = lastScrollTopRef.current;
+      try {
+        if (top > 0) sessionStorage.setItem(key, String(top));
+        else sessionStorage.removeItem(key);
+      } catch { /* ignore */ }
+    };
+  }, [conversation.id]);
+
   useEffect(() => {
     if (!openPositionLoaded || !lastReadLoaded || loadingMessages || messages.length === 0 || initialPositionKeyRef.current === conversation.id) return;
     const el = scrollRef.current;
     if (!el) return;
     initialPositionKeyRef.current = conversation.id;
     markAsRead();
+
+    // Restore a saved scroll position (after the PIN lock screen) first.
+    try {
+      const saved = sessionStorage.getItem(`bubble-scroll-${conversation.id}`);
+      if (saved != null) {
+        const top = Number(saved);
+        if (Number.isFinite(top) && top > 0) {
+          el.scrollTop = top;
+          requestAnimationFrame(() => { el.scrollTop = top; });
+          return;
+        }
+      }
+    } catch { /* ignore */ }
 
     if (openPosition === 'last_read' && lastReadAt) {
       const firstUnread = messages.find(message => new Date(message.created_at).getTime() > new Date(lastReadAt).getTime());
@@ -1097,6 +1125,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
   function handleScroll() {
     const el = scrollRef.current;
     if (!el) return;
+    lastScrollTopRef.current = el.scrollTop;
     setShowScrollBtn(el.scrollHeight - el.scrollTop - el.clientHeight > 200);
     if (el.scrollTop < 300) void loadOlderMessages();
   }
@@ -1162,7 +1191,7 @@ export default function ChatWindow({ conversation, onOpenGifStudio, onBack, onLe
     localStorage.removeItem(`bubble-draft-${conversation.id}`);
     setReplyTo(null);
     setReplyExcerpt('');
-    requestAnimationFrame(() => scrollToBottom('auto', true));
+    requestAnimationFrame(() => scrollToBottom('auto'));
     const { data, error } = await supabase.from('messages').insert(payload).select('id').single();
     if (error) {
       // Remove optimistic message on failure
