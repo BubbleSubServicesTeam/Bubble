@@ -124,8 +124,11 @@ function AppInner() {
   if (!user) return <AuthPage initialScreen={initialAuthScreen(path)} />;
   if (!profile) return profileLoadFailed ? <ProfileLoadError onRetry={retryProfileLoad} /> : <LoadingScreen />;
 
-  // Mount the chat app always (even behind PIN) so data preloads while typing
-  const chatApp = (
+  // While the PIN lock is active, the chat app is NOT mounted at all — the PIN
+  // screen is the only thing in the DOM. This prevents text selection,
+  // copy-to-clipboard and browser extensions from reading real chat content
+  // underneath the lock overlay.
+  const chatApp = pinLockActive ? null : (
     <NotificationProvider>
       <CallProvider>
         <ChatApp />
@@ -134,24 +137,14 @@ function AppInner() {
     </NotificationProvider>
   );
 
-  const pinOverlay = pinLockActive ? (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 20000 }}>
-      <PinScreen
-        onUnlock={unlockWithPin}
-        onUsePassword={unlockWithPassword}
-        onConfirmUnlock={confirmUnlock}
-        userName={profile.display_name ?? undefined}
-        avatarUrl={profile.avatar_url}
-        pinLength={profile.pin_length ?? 4}
-      />
-    </div>
-  ) : null;
+  // While locked, the PIN screen replaces the app entirely — nothing else renders.
+  const pinOverlay = null;
+  void pinOverlay;
 
   if (path === ROUTES.oauthAuthorize) {
     return (
       <ActiveTabGuard userId={user.id}>
         <OAuthAuthorizePage />
-        {pinOverlay}
         <BubblePopupHost />
       </ActiveTabGuard>
     );
@@ -182,9 +175,29 @@ function AppInner() {
   return (
     <ActiveTabGuard userId={user.id}>
       {profile?.is_suspended && <SuspendedNotice />}
-      {chatApp}
-      {pinOverlay}
-      <BubblePopupHost />
+      {pinLockActive ? (
+        <div
+          style={{ position: 'fixed', inset: 0, zIndex: 20000, background: 'var(--pin-bg, #0b1220)' }}
+          onCopy={(e) => e.preventDefault()}
+          onCut={(e) => e.preventDefault()}
+          onContextMenu={(e) => e.preventDefault()}
+          suppressContentEditableWarning
+        >
+          <PinScreen
+            onUnlock={unlockWithPin}
+            onUsePassword={unlockWithPassword}
+            onConfirmUnlock={confirmUnlock}
+            userName={profile.display_name ?? undefined}
+            avatarUrl={profile.avatar_url}
+            pinLength={profile.pin_length ?? 4}
+          />
+        </div>
+      ) : (
+        <>
+          {chatApp}
+          <BubblePopupHost />
+        </>
+      )}
     </ActiveTabGuard>
   );
 }

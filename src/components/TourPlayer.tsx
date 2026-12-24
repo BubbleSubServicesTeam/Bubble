@@ -63,7 +63,6 @@ function Arrow({ from, to }: { from: { x: number; y: number }; to: { x: number; 
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const len = Math.max(1, Math.hypot(dx, dy));
-  const angle = Math.atan2(dy, dx);
   const head = 12;
   const ux = dx / len;
   const uy = dy / len;

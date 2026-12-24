@@ -24,7 +24,7 @@ import TourBuilderTab from './TourBuilderTab';
 import {
   X, Check, Camera, AlertTriangle,
   ArrowLeft, Eye, EyeOff, Mail, Trash2, User, Shield, Sun, Moon, Palette, DollarSign, Lock, Delete, Globe, ChevronDown, Ban,
-  Fingerprint, Plus, KeyRound, Smartphone, Monitor, Tablet, LogOut, Code2, QrCode, Copy, RefreshCw, Loader2, PhoneCall, Keyboard
+  Fingerprint, Plus, KeyRound, Smartphone, Monitor, Tablet, LogOut, Code2, QrCode, Copy, RefreshCw, Loader2, PhoneCall, Keyboard, Wand2
 } from 'lucide-react';
 import FingerprintScanner from './FingerprintScanner';
 import { getBiometricCapability, enrollFingerprintWithPattern, listFingerprints, deleteFingerprint, FingerprintRecord, type TouchPattern } from '../lib/fingerprint';
@@ -1217,7 +1217,7 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
           {tab === 'profile' && (
             <div className="p-6 space-y-5">
               <div className="flex flex-col items-center gap-3">
-                <div className="relative group cursor-pointer" onClick={() => fileInputRef.current?.click()}>
+                <div className="relative group cursor-pointer" onClick={() => fileInputRef.current?.click()} data-tour="profile-avatar">
                   <Avatar profile={previewProfile} size="xl" showStatus />
                   <div className="absolute inset-0 rounded-full bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1">
                     {uploadingAvatar
@@ -1245,7 +1245,7 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
 
               <div>
                 <label className="block text-[13px] font-medium text-slate-500 dark:text-slate-400 mb-2">Availability</label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2" data-tour="profile-status">
                   {statuses.map(s => (
                     <button key={s.value} onClick={() => setStatus(s.value)}
                       className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border text-[13px] transition-all ${
@@ -1263,12 +1263,12 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label className="block text-[13px] font-medium text-slate-500 dark:text-slate-400">First Name</label>
-                  <input type="text" value={firstName} onChange={e => setFirstName(e.target.value)}
+                  <input type="text" value={firstName} onChange={e => setFirstName(e.target.value)} data-tour="profile-first-name"
                     className="w-full bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.14] focus:border-sky-500/60 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white text-[14px] focus:outline-none focus:ring-2 focus:ring-sky-500/20 transition-all" />
                 </div>
                 <div className="space-y-1.5">
                   <label className="block text-[13px] font-medium text-slate-500 dark:text-slate-400">Last Name</label>
-                  <input type="text" value={lastName} onChange={e => setLastName(e.target.value)}
+                  <input type="text" value={lastName} onChange={e => setLastName(e.target.value)} data-tour="profile-last-name"
                     className="w-full bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.14] focus:border-sky-500/60 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white text-[14px] focus:outline-none focus:ring-2 focus:ring-sky-500/20 transition-all" />
                 </div>
               </div>
@@ -1301,7 +1301,7 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
                             {regionsByCountry[country].map(option => <option key={option} value={option}>{option}</option>)}
                           </select>
                         ) : (
-                          <input id={inputId} ref={fieldLabel === 'Phone number' ? phoneNumberInputRef : undefined} type="text" value={value as string} onChange={e => update(e.target.value)} autoComplete={fieldLabel === 'City' ? 'address-level2' : fieldLabel === 'Postal / ZIP' ? 'postal-code' : 'street-address'} inputMode={fieldLabel === 'Postal / ZIP' ? 'numeric' : 'text'} className="w-full bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] focus:border-sky-500/60 rounded-xl px-3 py-2.5 text-slate-900 dark:text-white text-[13px] focus:outline-none focus:ring-2 focus:ring-sky-500/20" />
+                          <input id={inputId} ref={fieldLabel === 'Phone number' ? phoneNumberInputRef : undefined} type="text" value={value as string} onChange={e => update(e.target.value)} data-tour={fieldLabel === 'Street address' ? 'profile-address' : fieldLabel === 'City' ? 'profile-city' : undefined} autoComplete={fieldLabel === 'City' ? 'address-level2' : fieldLabel === 'Postal / ZIP' ? 'postal-code' : 'street-address'} inputMode={fieldLabel === 'Postal / ZIP' ? 'numeric' : 'text'} className="w-full bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] focus:border-sky-500/60 rounded-xl px-3 py-2.5 text-slate-900 dark:text-white text-[13px] focus:outline-none focus:ring-2 focus:ring-sky-500/20" />
                         )}
                         {fieldLabel === 'Postal / ZIP' && postalError && <p className="text-[11px] text-red-400">{postalError}</p>}
                       </div>
@@ -1336,7 +1336,7 @@ export default function SettingsModal({ onClose, initialTab, initialSub, onTabCh
                   className="w-full bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.14] focus:border-sky-500/60 rounded-xl px-4 py-2.5 text-slate-900 dark:text-white text-[14px] placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-sky-500/20 transition-all" />
               </div>
 
-              <button onClick={handleSaveProfile} disabled={saving || !profileChanged}
+              <button onClick={handleSaveProfile} disabled={saving || !profileChanged} data-tour="profile-save"
                 className={`w-full py-3.5 font-semibold text-[15px] rounded-xl transition-all flex items-center justify-center gap-2 ${
                   saved
                     ? 'bg-green-500/20 text-green-500 dark:text-green-400 border border-green-500/30'

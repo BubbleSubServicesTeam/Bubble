@@ -7,6 +7,7 @@ export const SETTINGS_TABS = [
   'paypal',
   'blocked',
   'developer',
+  'build',
   'admin',
 ] as const;
 
